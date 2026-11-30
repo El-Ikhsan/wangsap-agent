@@ -31,52 +31,77 @@ Modular monolith: satu Postgres, empat proses kecil, satu inti domain.
 
 ## Struktur folder
 
+Pohon lengkap semua file: [`docs/STRUKTUR.md`](docs/STRUKTUR.md) (dibuat ulang dengan `bun run docs:tree`).
+
 ```text
 recruiter-recap/
-├─ apps/                         # proses yang di-deploy (composition root, tipis)
-│  ├─ wa-gateway/                # 10 socket WhatsApp, simpan pesan, kirim outbox
-│  │  └─ src/
-│  │     ├─ baileys/             # BaileysProvider (implements ChannelProvider), auth state di Postgres
-│  │     ├─ inbound/             # simpan pesan masuk (idempoten) → antre klasifikasi
-│  │     ├─ outbox/              # satu-satunya jalur pesan keluar (rate limit, jeda acak)
-│  │     └─ health.ts
-│  ├─ worker/                    # job: klasifikasi, auto-reply template, pengingat H-1
-│  │  └─ src/{jobs,reply,classifier-factory.ts}
-│  ├─ mcp-server/                # tool MCP read-only, scoping per recruiter, audit log
-│  │  └─ src/{tools,auth.ts}
-│  └─ admin/                     # CLI operasi berisiko: bot, migrasi nomor, slot, saklar
-│     └─ src/commands/
+├─ apps/                         # proses yang di-deploy: composition root + adapter khusus app
+│  ├─ wa-gateway/src/            # socket WhatsApp: channels/*.adapter (Baileys), messaging/*.handler (inbound, outbox), http/health
+│  ├─ worker/src/                # job: classification/*.handler + factory, attendance/h1-reminder.handler, bin/migrate
+│  ├─ mcp-server/src/            # tool MCP read-only: <modul>/*.tools, access/token.middleware
+│  ├─ admin-api/src/             # REST untuk Admin UI: <modul>/*.routes, http/*.middleware, app.ts
+│  └─ admin/src/                 # CLI operasi berisiko: commands/<modul>.commands, cli/
 ├─ packages/                     # kode bersama (tidak di-deploy sendiri)
-│  ├─ core/                      # ★ domain murni: aturan bisnis, state machine, port. TANPA dependensi luar
-│  │  └─ src/{attendance,classification,channel,recap,settings,shared}
+│  ├─ core/src/<modul>/          # ★ tipe, port, rules, konstanta, template. TANPA dependensi npm & I/O
+│  ├─ services/src/<modul>/      # use case (*.service) dipakai CLI/MCP/API/worker; hanya bergantung pada port core
 │  ├─ db/                        # SATU-SATUNYA yang tahu database
-│  │  ├─ src/schema/             # skema Drizzle per domain (identity, conversation, recruitment, operations, views)
-│  │  ├─ src/repositories/       # semua query; apps hanya memanggil method di sini
+│  │  ├─ src/schema/             # <modul>.schema.ts (Drizzle)
+│  │  ├─ src/repositories/<modul>/ # *.repository.ts — implementasi port core
 │  │  ├─ migrations/             # SQL hasil `bun run db:generate` (di-commit)
-│  │  ├─ reference/schema.sql    # skema yang diuji manual, pembanding saat review migrasi
 │  │  └─ test/schema-contract.sql# uji kontrak constraint (dijalankan di CI)
-│  ├─ ai/                        # adapter klasifier: ONNX (ML ringan) & Gemini
-│  └─ config/                    # env (zod) + logger (pino)
+│  ├─ ai/src/                    # *.classifier.ts: ONNX (ML ringan) & Gemini
+│  └─ config/src/                # env (zod) + logger (pino)
 ├─ ml/intent-classifier/         # pelatihan model ML ringan (Python, offline)
 ├─ infra/                        # Dockerfile, compose production, Caddy, backup
-├─ docs/{adr,runbooks}/          # keputusan arsitektur & panduan operasional
-├─ scripts/bootstrap-deps.sh     # pasang dependensi pertama kali
+├─ docs/{adr,runbooks,tasks}/    # keputusan arsitektur, panduan operasional, catatan revisi
+├─ scripts/                      # bootstrap, uji skema, check-filenames, docs-tree
 ├─ compose.yml                   # infrastruktur dev (Postgres)
 └─ .github/workflows/ci.yml
 ```
 
-**Aturan dependensi** (dicek otomatis dengan `bun run arch`):
+### Modul — nama yang sama di setiap lapisan
+
+| Modul            | Cakupan                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `access`         | recruiter, role, izin (`can`, `ownerScope`), session, login, audit log                               |
+| `channels`       | bot, nomor WA (`wa_accounts`), auth state WA, kesehatan nomor, migrasi nomor, port `ChannelProvider` |
+| `messaging`      | kontak, percakapan, pesan, outbox, template balasan, teks pesan ke kandidat, auto-reply              |
+| `attendance`     | posisi, slot, undangan, event undangan, aturan RSVP, kehadiran, pengingat H-1, antrean review        |
+| `classification` | port klasifier, klasifier aturan, rantai klasifier (ONNX/Gemini ada di `packages/ai`)                |
+| `recap`          | rekap, detail, export                                                                                |
+| `settings`       | saklar runtime (`app_settings`)                                                                      |
+| `shared`         | utilitas **tanpa domain** saja: telepon, teks, jam, id, error dasar                                  |
+
+Dipakai di `core/src/<modul>/`, `db/src/schema/<modul>.schema.ts`, `db/src/repositories/<modul>/`,
+`services/src/<modul>/`, dan `apps/*/src/<modul>/`.
+
+### Peran paket
+
+| Paket      | Berisi                                                                                                   | Tidak boleh berisi                       |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `core`     | tipe, **port** (interface), **rules** (fungsi murni), konstanta, template teks                           | orkestrasi/use case, I/O, dependensi npm |
+| `services` | **use case**: alur yang merangkai port + rules + izin, dipanggil CLI/MCP/API/worker                      | definisi port, SQL, framework HTTP       |
+| `db`       | skema Drizzle, repository (implementasi port core), client, migrasi, seed                                | aturan bisnis                            |
+| `ai`       | implementasi `IntentClassifier` (ONNX, Gemini)                                                           | —                                        |
+| `config`   | env (zod), logger                                                                                        | —                                        |
+| `apps/*`   | composition root + adapter khusus app (HTTP route, tool MCP, handler job, adapter Baileys, perintah CLI) | aturan bisnis, query database            |
+
+**Aturan dependensi** (dicek otomatis dengan `bun run arch`; nama file dengan `bun run names`):
 
 ```text
-apps/*  ──►  packages/{db, ai, config}  ──►  packages/core
-                                             ▲ tidak boleh mengimpor apa pun selain dirinya
+apps/*/src/index.ts, src/bin/*  ──►  @recap/db  (createRepositories)
+apps/*  ──►  @recap/services  ──►  @recap/core  ◄──  @recap/db, @recap/ai
+                                   ▲ tidak mengimpor apa pun selain dirinya & node:*
 ```
 
-- `core` berisi _port_ (interface) seperti `InvitationRepository`, `ChannelProvider`, `IntentClassifier`.
-- `db`, `ai`, dan `wa-gateway` berisi _adapter_ yang mengimplementasikan port tersebut.
+- `core` berisi _port_ (`InvitationStore`, `OutboxStore`, `ChannelProvider`, `IntentClassifier`, …);
+  `db`, `ai`, dan `wa-gateway` berisi _adapter_ yang mengimplementasikannya.
+- Di apps, **hanya `src/index.ts` (composition root) dan `src/bin/*`** yang boleh mengimpor `@recap/db`.
+- Apps & services tidak boleh mengimpor `drizzle-orm`/`pg` atau skema. Butuh query baru →
+  tambah method di `packages/db/src/repositories/<modul>/` (dan port-nya di core).
+- Antar-modul core hanya lewat `index.ts` modul tujuan; `classification` tidak bergantung pada `attendance`.
 - Satu app tidak boleh mengimpor app lain; kode bersama dipindah ke `packages/`.
-- **Apps tidak boleh mengimpor `drizzle-orm`/`pg`** dan tidak boleh menyentuh skema. Butuh query baru →
-  tambahkan method di `packages/db/src/repositories/`. Dengan begitu ganti ORM cukup menyentuh satu paket.
+- Port palsu untuk tes: `@recap/services/testing` — hanya dari `*.test.ts` / `src/testing/`.
 
 ---
 
@@ -112,7 +137,7 @@ bun run bootstrap         # developer berikutnya cukup: bun install
 
 # 2. Migrasi awal (sekali saja oleh orang pertama)
 bun run db:generate --name init   # → packages/db/migrations/0000_init.sql
-#   Review SQL-nya, bandingkan dengan packages/db/reference/schema.sql, lalu commit.
+#   Review SQL-nya (cocokkan dengan skema di src/schema/), jalankan db:test, lalu commit.
 
 # 3. Environment
 cp .env.example .env
@@ -148,7 +173,8 @@ dengan header `Authorization: Bearer dev-token-admin`.
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | `bun run dev`                            | Semua app dengan hot reload (`dev:gateway`, `dev:worker`, `dev:mcp` untuk satu app) |
 | `bun run test`                           | Unit test (core tanpa DB, < 1 detik)                                                |
-| `bun run check`                          | lint + typecheck + aturan arsitektur + test (sama dengan CI)                        |
+| `bun run check`                          | lint + typecheck + aturan arsitektur + nama file + test (sama dengan CI)            |
+| `bun run docs:tree`                      | Tulis ulang `docs/STRUKTUR.md` (pohon file yang dilacak git)                        |
 | `bun run db:generate --name <nama>`      | Setelah mengubah `packages/db/src/schema/` → file migrasi baru (review dulu!)       |
 | `bun run db:migrate` / `bun run db:test` | Terapkan migrasi / uji kontrak skema                                                |
 | `bun run db:studio`                      | Drizzle Studio — lihat & edit data lokal di browser                                 |
@@ -163,11 +189,11 @@ upsert pengaturan) — semuanya dijalankan di Postgres.
 
 Yang **perlu dicek pertama kali** (`bun run typecheck`, lalu sesuaikan bila API versi terpasang berbeda):
 
-- **Migrasi awal Drizzle**: SQL hasil `bun run db:generate` harus setara `reference/schema.sql`;
+- **Migrasi awal Drizzle**: SQL hasil `bun run db:generate` harus setara skema di `packages/db/src/schema/`;
   `bun run db:test` adalah penjaganya. Perhatikan index parsial, index ekspresi `coalesce(bot_id, …)`,
   CHECK, dan view `v_recap`.
 - `drizzle-orm`: bentuk `drizzle({ client, schema })` dan callback ketiga `pgTable` berupa array.
-- `baileys` v7: nama event & tipe auth state (`apps/wa-gateway/src/baileys/`).
+- `baileys` v7: nama event & tipe auth state (`apps/wa-gateway/src/channels/`).
 - `pg-boss`: bentuk import (`PgBoss`) dan signature `work()` (`apps/worker/src/index.ts`).
 - `@modelcontextprotocol/sdk`: `registerTool` & transport HTTP (`apps/mcp-server/`).
 

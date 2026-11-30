@@ -1,0 +1,306 @@
+# Struktur File — recruiter-recap
+
+Semua file yang dilacak git (tanpa `node_modules/`, `dist/`, `.env`).
+Dibuat otomatis dengan `bun run docs:tree` — jangan diedit manual.
+Konvensi modul & nama file: lihat `CLAUDE.md` dan `docs/tasks/revisi-02-struktur.md`.
+
+```text
+recruiter-recap/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── .vscode/
+│   └── settings.json
+├── apps/
+│   ├── admin/
+│   │   ├── src/
+│   │   │   ├── cli/
+│   │   │   │   ├── command-context.ts
+│   │   │   │   └── password-prompt.ts
+│   │   │   ├── commands/
+│   │   │   │   ├── access.commands.ts
+│   │   │   │   ├── attendance.commands.ts
+│   │   │   │   ├── channels.commands.ts
+│   │   │   │   ├── dev.commands.ts
+│   │   │   │   └── settings.commands.ts
+│   │   │   └── index.ts
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── tsup.config.ts
+│   ├── admin-api/
+│   │   ├── src/
+│   │   │   ├── access/
+│   │   │   │   ├── auth.routes.test.ts
+│   │   │   │   └── auth.routes.ts
+│   │   │   ├── attendance/
+│   │   │   │   ├── invitations.routes.test.ts
+│   │   │   │   ├── invitations.routes.ts
+│   │   │   │   ├── review.routes.ts
+│   │   │   │   └── slots.routes.ts
+│   │   │   ├── channels/
+│   │   │   │   ├── channels.routes.test.ts
+│   │   │   │   └── channels.routes.ts
+│   │   │   ├── http/
+│   │   │   │   ├── context.types.ts
+│   │   │   │   ├── csrf.middleware.ts
+│   │   │   │   ├── error.middleware.ts
+│   │   │   │   ├── rate-limit.middleware.ts
+│   │   │   │   ├── require-permission.middleware.ts
+│   │   │   │   ├── router.ts
+│   │   │   │   └── session.middleware.ts
+│   │   │   ├── recap/
+│   │   │   │   ├── recap.routes.test.ts
+│   │   │   │   └── recap.routes.ts
+│   │   │   ├── settings/
+│   │   │   │   ├── settings.routes.test.ts
+│   │   │   │   └── settings.routes.ts
+│   │   │   ├── testing/
+│   │   │   │   └── test-app.ts
+│   │   │   ├── app.test.ts
+│   │   │   ├── app.ts
+│   │   │   └── index.ts
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── tsup.config.ts
+│   ├── mcp-server/
+│   │   ├── src/
+│   │   │   ├── access/
+│   │   │   │   └── token.middleware.ts
+│   │   │   ├── attendance/
+│   │   │   │   └── review.tools.ts
+│   │   │   ├── channels/
+│   │   │   │   └── health.tools.ts
+│   │   │   ├── recap/
+│   │   │   │   └── recap.tools.ts
+│   │   │   ├── shared/
+│   │   │   │   └── tool-context.ts
+│   │   │   └── index.ts
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── tsup.config.ts
+│   ├── wa-gateway/
+│   │   ├── src/
+│   │   │   ├── channels/
+│   │   │   │   ├── baileys.adapter.ts
+│   │   │   │   └── wa-auth-state.adapter.ts
+│   │   │   ├── http/
+│   │   │   │   └── health.ts
+│   │   │   ├── messaging/
+│   │   │   │   ├── inbound.handler.ts
+│   │   │   │   └── outbox-sender.handler.ts
+│   │   │   └── index.ts
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── tsup.config.ts
+│   └── worker/
+│       ├── src/
+│       │   ├── attendance/
+│       │   │   └── h1-reminder.handler.ts
+│       │   ├── bin/
+│       │   │   └── migrate.ts
+│       │   ├── classification/
+│       │   │   ├── classifier.factory.ts
+│       │   │   └── classify-message.handler.ts
+│       │   └── index.ts
+│       ├── package.json
+│       ├── tsconfig.json
+│       └── tsup.config.ts
+├── docs/
+│   ├── adr/
+│   │   ├── 0015-modul-lintas-lapisan.md
+│   │   └── README.md
+│   ├── runbooks/
+│   │   └── operasional.md
+│   ├── tasks/
+│   │   ├── revisi-01.md
+│   │   └── revisi-02-struktur.md
+│   └── STRUKTUR.md
+├── infra/
+│   ├── backup/
+│   │   └── backup.sh
+│   ├── caddy/
+│   │   └── Caddyfile
+│   ├── docker/
+│   │   └── Dockerfile
+│   └── compose.prod.yml
+├── ml/
+│   └── intent-classifier/
+│       ├── data/
+│       │   └── README.md
+│       ├── README.md
+│       ├── requirements.txt
+│       └── train.py
+├── packages/
+│   ├── ai/
+│   │   ├── src/
+│   │   │   ├── gemini.classifier.ts
+│   │   │   ├── index.ts
+│   │   │   └── onnx.classifier.ts
+│   │   ├── package.json
+│   │   └── tsconfig.json
+│   ├── config/
+│   │   ├── src/
+│   │   │   ├── env.ts
+│   │   │   ├── index.ts
+│   │   │   └── logger.ts
+│   │   ├── package.json
+│   │   └── tsconfig.json
+│   ├── core/
+│   │   ├── src/
+│   │   │   ├── access/
+│   │   │   │   ├── access.port.ts
+│   │   │   │   ├── access.types.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── permissions.rules.test.ts
+│   │   │   │   └── permissions.rules.ts
+│   │   │   ├── attendance/
+│   │   │   │   ├── attendance.port.ts
+│   │   │   │   ├── attendance.types.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── intent.rules.ts
+│   │   │   │   ├── rsvp.rules.test.ts
+│   │   │   │   └── rsvp.rules.ts
+│   │   │   ├── channels/
+│   │   │   │   ├── channel.port.ts
+│   │   │   │   ├── channels.port.ts
+│   │   │   │   ├── channels.types.ts
+│   │   │   │   └── index.ts
+│   │   │   ├── classification/
+│   │   │   │   ├── chain.classifier.test.ts
+│   │   │   │   ├── chain.classifier.ts
+│   │   │   │   ├── classification.types.ts
+│   │   │   │   ├── classifier.port.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── rule.classifier.test.ts
+│   │   │   │   └── rule.classifier.ts
+│   │   │   ├── messaging/
+│   │   │   │   ├── candidate-message.templates.test.ts
+│   │   │   │   ├── candidate-message.templates.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── messaging.port.ts
+│   │   │   │   └── messaging.types.ts
+│   │   │   ├── recap/
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── recap.port.ts
+│   │   │   │   └── recap.types.ts
+│   │   │   ├── settings/
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── settings.constants.ts
+│   │   │   │   ├── settings.port.ts
+│   │   │   │   └── settings.types.ts
+│   │   │   ├── shared/
+│   │   │   │   ├── clock.ts
+│   │   │   │   ├── datetime.ts
+│   │   │   │   ├── ids.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── phone.test.ts
+│   │   │   │   ├── phone.ts
+│   │   │   │   └── text.ts
+│   │   │   └── index.ts
+│   │   ├── package.json
+│   │   └── tsconfig.json
+│   ├── db/
+│   │   ├── migrations/
+│   │   │   ├── meta/
+│   │   │   │   ├── _journal.json
+│   │   │   │   ├── 0000_snapshot.json
+│   │   │   │   ├── 0001_snapshot.json
+│   │   │   │   └── 0002_snapshot.json
+│   │   │   ├── 0000_init.sql
+│   │   │   ├── 0001_add_supervisor_role.sql
+│   │   │   ├── 0002_add_auth.sql
+│   │   │   └── README.md
+│   │   ├── src/
+│   │   │   ├── bin/
+│   │   │   │   └── migrate.ts
+│   │   │   ├── repositories/
+│   │   │   │   ├── access/
+│   │   │   │   │   ├── audit.repository.ts
+│   │   │   │   │   ├── recruiter.repository.ts
+│   │   │   │   │   └── session.repository.ts
+│   │   │   │   ├── attendance/
+│   │   │   │   │   ├── invitation.repository.ts
+│   │   │   │   │   ├── reminder.repository.ts
+│   │   │   │   │   ├── review.repository.ts
+│   │   │   │   │   └── slot.repository.ts
+│   │   │   │   ├── channels/
+│   │   │   │   │   ├── channel-health.repository.ts
+│   │   │   │   │   ├── channel.repository.ts
+│   │   │   │   │   └── wa-auth.repository.ts
+│   │   │   │   ├── messaging/
+│   │   │   │   │   ├── conversation.repository.ts
+│   │   │   │   │   ├── message.repository.ts
+│   │   │   │   │   └── outbox.repository.ts
+│   │   │   │   ├── recap/
+│   │   │   │   │   └── recap.repository.ts
+│   │   │   │   └── settings/
+│   │   │   │       └── settings.repository.ts
+│   │   │   ├── schema/
+│   │   │   │   ├── _helpers.ts
+│   │   │   │   ├── access.schema.ts
+│   │   │   │   ├── attendance.schema.ts
+│   │   │   │   ├── channels.schema.ts
+│   │   │   │   ├── index.ts
+│   │   │   │   ├── messaging.schema.ts
+│   │   │   │   ├── recap.schema.ts
+│   │   │   │   └── settings.schema.ts
+│   │   │   ├── client.ts
+│   │   │   ├── index.ts
+│   │   │   ├── run-migrations.ts
+│   │   │   └── seed.ts
+│   │   ├── test/
+│   │   │   └── schema-contract.sql
+│   │   ├── drizzle.config.ts
+│   │   ├── package.json
+│   │   └── tsconfig.json
+│   └── services/
+│       ├── src/
+│       │   ├── access/
+│       │   │   ├── auth.service.test.ts
+│       │   │   └── auth.service.ts
+│       │   ├── attendance/
+│       │   │   ├── inbound.service.test.ts
+│       │   │   ├── inbound.service.ts
+│       │   │   ├── invitation.service.test.ts
+│       │   │   ├── invitation.service.ts
+│       │   │   ├── review.service.test.ts
+│       │   │   └── review.service.ts
+│       │   ├── channels/
+│       │   │   ├── channel.service.test.ts
+│       │   │   └── channel.service.ts
+│       │   ├── messaging/
+│       │   │   └── auto-reply.service.ts
+│       │   ├── recap/
+│       │   │   ├── recap.service.test.ts
+│       │   │   └── recap.service.ts
+│       │   ├── settings/
+│       │   │   ├── settings.service.test.ts
+│       │   │   └── settings.service.ts
+│       │   ├── shared/
+│       │   │   ├── context.ts
+│       │   │   ├── errors.ts
+│       │   │   ├── index.ts
+│       │   │   └── logger.ts
+│       │   ├── testing/
+│       │   │   └── fakes.ts
+│       │   └── index.ts
+│       ├── package.json
+│       └── tsconfig.json
+├── scripts/
+│   ├── bootstrap-deps.sh
+│   ├── check-filenames.ts
+│   ├── db-test.sh
+│   └── docs-tree.ts
+├── .dependency-cruiser.cjs
+├── .env.example
+├── .gitignore
+├── .nvmrc
+├── biome.json
+├── bun.lock
+├── bunfig.toml
+├── CLAUDE.md
+├── compose.yml
+├── package.json
+├── README.md
+└── tsconfig.base.json
+```

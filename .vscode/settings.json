@@ -1,8 +1,7 @@
 {
   "editor.formatOnSave": true,
-  "prettier.disableLanguages": ["markdown"],
+  "editor.defaultFormatter": "biomejs.biome",
   "[markdown]": {
-    "editor.formatOnSave": false,
-    "editor.defaultFormatter": null
+    "editor.formatOnSave": false
   }
 }

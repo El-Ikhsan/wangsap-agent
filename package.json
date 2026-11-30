@@ -31,6 +31,7 @@
     "format": "biome format --write .",
     "arch": "depcruise apps packages --config .dependency-cruiser.cjs",
     "names": "tsx scripts/check-filenames.ts",
+    "docs:tree": "tsx scripts/docs-tree.ts",
     "check": "bun run lint && bun run typecheck && bun run arch && bun run names && bun run test"
   },
   "devDependencies": {
