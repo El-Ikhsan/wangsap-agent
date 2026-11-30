@@ -1,0 +1,7 @@
+{
+  "//": "Hanya untuk dependency-cruiser: alias @/ milik admin-web (lihat apps/admin-web/tsconfig.json).",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./apps/admin-web/src/*"] }
+  }
+}

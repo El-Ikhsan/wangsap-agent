@@ -20,7 +20,7 @@ export async function useWaAuthState(store: WaAuthStore, waAccountId: string, ke
     const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
     return Buffer.concat([iv, c.getAuthTag(), data]);
   };
-  const decrypt = (blob: Buffer) => {
+  const decrypt = (blob: Uint8Array) => {
     const d = createDecipheriv('aes-256-gcm', key, blob.subarray(0, 12));
     d.setAuthTag(blob.subarray(12, 28));
     return Buffer.concat([d.update(blob.subarray(28)), d.final()]).toString('utf8');

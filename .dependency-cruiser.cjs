@@ -39,7 +39,32 @@ module.exports = {
         'Dari admin-api, admin-web hanya boleh `import type { AppType }` — tanpa kode server.',
       severity: 'error',
       from: { path: '^apps/admin-web/' },
-      to: { path: '^apps/admin-api/src/app\\.ts$', dependencyTypesNot: ['type-only'] },
+      to: {
+        path: ['^apps/admin-api/src/app\\.ts$', '(^|node_modules/)@recap/admin-api(/|$)'],
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'admin-web-no-server-packages',
+      comment:
+        'admin-web (browser) hanya boleh @recap/core + tipe admin-api. ' +
+        'Dilarang @recap/db, @recap/services, @recap/config, @recap/ai.',
+      severity: 'error',
+      from: { path: '^apps/admin-web/src/' },
+      to: {
+        path: [
+          '^packages/(db|services|config|ai)/',
+          '(^|node_modules/)@recap/(db|services|config|ai)(/|$)',
+        ],
+      },
+    },
+    {
+      name: 'admin-web-no-node-builtins',
+      comment:
+        'Kode admin-web berjalan di browser: tanpa modul bawaan Node (node:*, fs, crypto, …).',
+      severity: 'error',
+      from: { path: '^apps/admin-web/src/' },
+      to: { dependencyTypes: ['core'] },
     },
     {
       name: 'apps-use-repositories-only',
@@ -103,7 +128,7 @@ module.exports = {
         'Port palsu (@recap/services/testing, src/testing/*) hanya untuk tes: boleh diimpor dari ' +
         '*.test.ts atau helper tes lain di src/testing/.',
       severity: 'error',
-      from: { pathNot: ['\\.test\\.ts$', '/src/testing/'] },
+      from: { pathNot: ['\\.test\\.tsx?$', '/src/testing/'] },
       to: { path: ['/src/testing/', '(^|node_modules/)@recap/services/testing'] },
     },
     {
@@ -123,6 +148,12 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: 'tsconfig.base.json' },
+    tsConfig: { fileName: '.dependency-cruiser.tsconfig.json' },
+    // Paket ESM-only (hono/*, @recap/*, react-router) hanya punya kondisi import/types di `exports`.
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'types', 'require', 'node', 'default'],
+      extensions: ['.ts', '.tsx', '.d.ts', '.js', '.mjs', '.cjs', '.json'],
+    },
   },
 };

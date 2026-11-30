@@ -29,8 +29,8 @@ export interface ChannelStore {
 
 /** Port: auth state WA (nilai sudah terenkripsi oleh pemanggil). */
 export interface WaAuthStore {
-  get(waAccountId: Uuid, key: string): Promise<Buffer | null>;
-  put(waAccountId: Uuid, key: string, valueEnc: Buffer): Promise<void>;
+  get(waAccountId: Uuid, key: string): Promise<Uint8Array | null>;
+  put(waAccountId: Uuid, key: string, valueEnc: Uint8Array): Promise<void>;
   delete(waAccountId: Uuid, key: string): Promise<void>;
 }
 
