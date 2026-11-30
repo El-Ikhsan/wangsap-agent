@@ -6,10 +6,10 @@
 import { createLogger, loadEnv } from '@recap/config';
 import { createDb, createRepositories } from '@recap/db';
 import { PgBoss } from 'pg-boss';
-import { BaileysProvider } from './baileys/baileys-provider';
-import { startHealthServer } from './health';
-import { InboundHandler } from './inbound/inbound-handler';
-import { OutboxSender } from './outbox/outbox-sender';
+import { BaileysProvider } from './channels/baileys.adapter';
+import { startHealthServer } from './http/health';
+import { InboundHandler } from './messaging/inbound.handler';
+import { OutboxSender } from './messaging/outbox-sender.handler';
 
 const env = loadEnv();
 const log = createLogger('wa-gateway', env.LOG_LEVEL);

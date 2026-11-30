@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import type { BaileysProvider } from './baileys/baileys-provider';
+import type { BaileysProvider } from '../channels/baileys.adapter';
 
 /** /healthz: 200 jika semua channel terhubung, 503 jika ada yang putus. */
 export function startHealthServer(port: number, provider: BaileysProvider) {

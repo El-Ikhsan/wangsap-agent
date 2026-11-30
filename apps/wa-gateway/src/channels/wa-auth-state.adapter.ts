@@ -13,7 +13,7 @@ import {
  * pengganti useMultiFileAuthState yang tidak disarankan untuk production.
  * Ikut ter-backup bersama database.
  */
-export async function usePgAuthState(store: WaAuthStore, waAccountId: string, key: Buffer) {
+export async function useWaAuthState(store: WaAuthStore, waAccountId: string, key: Buffer) {
   const encrypt = (plain: string) => {
     const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', key, iv);

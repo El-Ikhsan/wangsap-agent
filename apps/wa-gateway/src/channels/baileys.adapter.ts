@@ -1,7 +1,7 @@
 import type { Logger } from '@recap/config';
 import type { ChannelHandlers, ChannelProvider, InboundEvent, WaAuthStore } from '@recap/core';
 import makeWASocket, { DisconnectReason, type WAMessage, type WASocket } from 'baileys';
-import { usePgAuthState } from './pg-auth-state';
+import { useWaAuthState } from './wa-auth-state.adapter';
 
 type State = 'connecting' | 'qr' | 'open' | 'closed';
 
@@ -24,7 +24,7 @@ export class BaileysProvider implements ChannelProvider {
 
   async start(waAccountId: string, h: ChannelHandlers): Promise<void> {
     this.stopping.delete(waAccountId);
-    const { state, saveCreds } = await usePgAuthState(this.authStore, waAccountId, this.encKey);
+    const { state, saveCreds } = await useWaAuthState(this.authStore, waAccountId, this.encKey);
     const sock = makeWASocket({ auth: state, markOnlineOnConnect: false });
     this.sockets.set(waAccountId, sock);
     this.states.set(waAccountId, 'connecting');
