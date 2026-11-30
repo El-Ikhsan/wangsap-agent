@@ -1,0 +1,84 @@
+export const RSVP_STATUSES = [
+  'invited',
+  'confirmed',
+  'declined',
+  'reschedule_requested',
+  'no_response',
+] as const;
+export type RsvpStatus = (typeof RSVP_STATUSES)[number];
+
+export type Actor =
+  | { kind: 'classifier'; confidence: number; classifier: string }
+  | { kind: 'agent'; confidence: number }
+  | { kind: 'recruiter'; recruiterId: string; reason?: string }
+  | { kind: 'system' };
+
+export type TransitionDecision =
+  | { ok: true; from: RsvpStatus; to: RsvpStatus }
+  | {
+      ok: false;
+      reason: 'same_status' | 'low_confidence' | 'not_allowed' | 'reason_required';
+      needsReview: boolean;
+    };
+
+/** Transisi yang boleh dilakukan otomatis (klasifier/agent). */
+const AUTOMATIC: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
+  invited: ['confirmed', 'declined', 'reschedule_requested'],
+  no_response: ['confirmed', 'declined', 'reschedule_requested'],
+  confirmed: ['declined', 'reschedule_requested'],
+  reschedule_requested: ['confirmed', 'declined'],
+  // Penolakan hanya boleh dibalik oleh recruiter — mencegah salah klasifikasi.
+  declined: [],
+};
+
+/** Transisi yang boleh dilakukan job sistem. */
+const SYSTEM: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
+  invited: ['no_response'],
+  no_response: [],
+  confirmed: [],
+  reschedule_requested: [],
+  declined: [],
+};
+
+/** Kehadiran (attended/no_show) hanya boleh dicatat saat atau setelah jadwal dimulai. */
+export function canRecordAttendance(startsAt: Date, now: Date): boolean {
+  return now.getTime() >= startsAt.getTime();
+}
+
+/**
+ * Satu-satunya tempat aturan perubahan status RSVP.
+ * Fungsi murni: mudah dites, tidak menyentuh DB.
+ */
+export function decideRsvpTransition(
+  from: RsvpStatus,
+  to: RsvpStatus,
+  actor: Actor,
+  minConfidence: number,
+): TransitionDecision {
+  if (from === to) return { ok: false, reason: 'same_status', needsReview: false };
+
+  switch (actor.kind) {
+    case 'recruiter': {
+      const isNormal = AUTOMATIC[from].includes(to) || SYSTEM[from].includes(to);
+      if (!isNormal && !actor.reason?.trim()) {
+        return { ok: false, reason: 'reason_required', needsReview: false };
+      }
+      return { ok: true, from, to };
+    }
+    case 'system':
+      return SYSTEM[from].includes(to)
+        ? { ok: true, from, to }
+        : { ok: false, reason: 'not_allowed', needsReview: false };
+    case 'classifier':
+    case 'agent': {
+      if (!AUTOMATIC[from].includes(to)) {
+        // Mis. kandidat yang sudah menolak lalu bilang "siap" → manusia harus melihat.
+        return { ok: false, reason: 'not_allowed', needsReview: true };
+      }
+      if (actor.confidence < minConfidence) {
+        return { ok: false, reason: 'low_confidence', needsReview: true };
+      }
+      return { ok: true, from, to };
+    }
+  }
+}

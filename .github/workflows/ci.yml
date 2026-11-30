@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: recap
+          POSTGRES_PASSWORD: recap
+          POSTGRES_DB: recap
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U recap" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://recap:recap@localhost:5432/recap?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      # Bun: package manager & task runner. Node: runtime (sama dengan production).
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: bun install --frozen-lockfile
+
+      - name: Migrasi sinkron dengan skema
+        # Jika skema diubah tanpa `bun run db:generate`, generate akan membuat file baru → gagal.
+        run: |
+          bun run db:generate
+          git diff --exit-code -- packages/db/migrations
+          test -z "$(git status --porcelain -- packages/db/migrations)"
+
+      - name: Migrasi database
+        run: bunx tsx packages/db/src/cli/migrate.ts
+
+      - name: Uji kontrak skema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/test/schema-contract.sql
+
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run arch
+      - run: bun run test

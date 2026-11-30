@@ -1,0 +1,25 @@
+{
+  "name": "@recap/wa-gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@recap/config": "workspace:*",
+    "@recap/core": "workspace:*",
+    "@recap/db": "workspace:*",
+    "baileys": "^7.0.0-0",
+    "pg-boss": "^12.40.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/qrcode-terminal": "^0.12.2",
+    "tsup": "^9.0.0"
+  }
+}

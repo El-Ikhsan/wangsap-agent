@@ -1,0 +1,56 @@
+/**
+ * worker — composition root.
+ * Menjalankan job: klasifikasi pesan masuk, pengingat H-1, dan (nanti) job lain.
+ */
+import { createLogger, loadEnv } from '@recap/config';
+import { AttendanceService, systemClock } from '@recap/core';
+import { createDb, createRepositories } from '@recap/db';
+import { PgBoss } from 'pg-boss';
+import { buildClassifier } from './classifier-factory';
+import { type ClassifyJob, classifyMessageHandler } from './jobs/classify-message';
+import { ReplyRouter } from './reply/reply-router';
+
+const CLASSIFY_QUEUE = 'classify-message';
+const REMINDER_QUEUE = 'send-reminders';
+
+const env = loadEnv();
+const log = createLogger('worker', env.LOG_LEVEL);
+const { db, close } = createDb(env.DATABASE_URL, { appName: 'worker' });
+const repos = createRepositories(db);
+
+const { chain, minConfidence } = await buildClassifier(env, repos.settings, log);
+const attendance = new AttendanceService({
+  invitations: repos.invitations,
+  classifier: chain,
+  clock: systemClock,
+  minConfidence,
+});
+const replies = new ReplyRouter(repos, repos.settings, log);
+
+const boss = new PgBoss(env.DATABASE_URL);
+boss.on('error', (e) => log.error({ err: e }, 'pg-boss error'));
+await boss.start();
+await boss.createQueue(CLASSIFY_QUEUE);
+await boss.createQueue(REMINDER_QUEUE);
+
+const classify = classifyMessageHandler({ messages: repos.messages, attendance, replies, log });
+await boss.work<ClassifyJob>(CLASSIFY_QUEUE, async (jobs) => {
+  for (const job of jobs) await classify(job.data);
+});
+
+// Pengingat H-1 setiap hari 07:00 WIB.
+await boss.schedule(REMINDER_QUEUE, '0 7 * * *', null, { tz: 'Asia/Jakarta' });
+await boss.work(REMINDER_QUEUE, async () => {
+  const queued = await repos.reminders.runH1();
+  log.info({ queued }, 'pengingat H-1 dijadwalkan');
+});
+
+log.info('worker siap');
+
+async function shutdown() {
+  await boss.stop();
+  await close();
+  process.exit(0);
+}
+process.on('SIGTERM', () => void shutdown());
+process.on('SIGINT', () => void shutdown());

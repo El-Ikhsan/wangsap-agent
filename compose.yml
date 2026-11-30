@@ -1,0 +1,27 @@
+# Infrastruktur untuk development lokal.
+# Aplikasi (gateway, worker, mcp) dijalankan langsung di host dengan `bun run dev`
+# supaya hot-reload cepat; hanya Postgres yang ada di container.
+# Migrasi: `bun run db:migrate` (Drizzle migrator, dari host).
+name: recruiter-recap
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: recap
+      POSTGRES_PASSWORD: recap
+      POSTGRES_DB: recap
+      TZ: Asia/Jakarta
+    ports:
+      - "5432:5432"
+    volumes:
+      # Image postgres:18 menyimpan data di /var/lib/postgresql/18/docker
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recap -d recap"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

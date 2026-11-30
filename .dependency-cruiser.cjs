@@ -1,0 +1,55 @@
+/**
+ * Aturan arsitektur (dicek di CI dengan `bun run arch`).
+ * Inti: packages/core murni — tidak boleh bergantung pada framework, DB, atau apps.
+ */
+module.exports = {
+  forbidden: [
+    {
+      name: 'core-is-pure',
+      comment: 'core hanya boleh mengimpor dirinya sendiri dan modul bawaan Node.',
+      severity: 'error',
+      from: { path: '^packages/core/' },
+      to: { pathNot: ['^packages/core/', '^node:'], dependencyTypesNot: ['core'] },
+    },
+    {
+      name: 'packages-do-not-import-apps',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: '^apps/' },
+    },
+    {
+      name: 'apps-are-isolated',
+      comment: 'Satu app tidak boleh mengimpor app lain; logika bersama taruh di packages/.',
+      severity: 'error',
+      from: { path: '^apps/([^/]+)/' },
+      to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'apps-use-repositories-only',
+      comment:
+        'Apps mengakses database hanya lewat @recap/db (createRepositories). ' +
+        'Query baru → tambahkan method di packages/db/src/repositories.',
+      severity: 'error',
+      from: { path: '^apps/' },
+      to: { path: '(^|node_modules/)(drizzle-orm|drizzle-kit|pg)(/|$)' },
+    },
+    {
+      name: 'schema-is-internal',
+      comment: 'Skema Drizzle hanya dipakai di dalam packages/db.',
+      severity: 'error',
+      from: { pathNot: '^packages/db/' },
+      to: { path: '^packages/db/src/schema/' },
+    },
+    {
+      name: 'no-circular',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.base.json' },
+  },
+};

@@ -1,0 +1,42 @@
+{
+  "name": "recruiter-recap",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24",
+    "bun": ">=1.2"
+  },
+  "scripts": {
+    "bootstrap": "bash scripts/bootstrap-deps.sh",
+    "infra:up": "docker compose up -d postgres",
+    "infra:down": "docker compose down",
+    "db:generate": "bun run --filter @recap/db generate",
+    "db:migrate": "tsx --env-file=.env packages/db/src/cli/migrate.ts",
+    "db:studio": "bun run --filter @recap/db studio",
+    "db:test": "bash scripts/db-test.sh",
+    "db:seed": "bun run admin seed:dev",
+    "dev": "bun run --filter \"./apps/*\" dev",
+    "dev:gateway": "bun run --filter @recap/wa-gateway dev",
+    "dev:worker": "bun run --filter @recap/worker dev",
+    "dev:mcp": "bun run --filter @recap/mcp-server dev",
+    "admin": "tsx --env-file=.env apps/admin/src/index.ts",
+    "build": "bun run --filter \"./apps/*\" build",
+    "typecheck": "bun run --filter \"*\" typecheck",
+    "test": "bun run --filter \"*\" test",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "arch": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "check": "bun run lint && bun run typecheck && bun run arch && bun run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "dependency-cruiser": "^18.9.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}

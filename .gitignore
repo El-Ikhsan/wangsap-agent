@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# ML artefak & data mentah (berisi data kandidat — jangan di-commit)
+ml/**/data/*.csv
+ml/**/.venv/
+ml/**/artifacts/
+!ml/**/data/README.md
+
+# Auth WhatsApp lama berbasis file (seharusnya tidak dipakai; auth disimpan di Postgres)
+auth_info*/

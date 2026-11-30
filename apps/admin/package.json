@@ -1,0 +1,24 @@
+{
+  "name": "@recap/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "recap-admin": "dist/index.js"
+  },
+  "scripts": {
+    "dev": "echo \"admin adalah CLI: bun run admin <perintah>\"",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@recap/config": "workspace:*",
+    "@recap/core": "workspace:*",
+    "@recap/db": "workspace:*",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "tsup": "^9.0.0"
+  }
+}

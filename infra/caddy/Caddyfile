@@ -1,0 +1,11 @@
+# HTTPS otomatis (Let's Encrypt) untuk MCP server. Hanya /mcp dan /healthz yang diteruskan.
+{$DOMAIN} {
+	encode gzip
+	@mcp path /mcp /healthz
+	handle @mcp {
+		reverse_proxy mcp-server:3100
+	}
+	handle {
+		respond 404
+	}
+}

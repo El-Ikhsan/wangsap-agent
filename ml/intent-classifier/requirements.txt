@@ -1,0 +1,6 @@
+# Hanya untuk melatih model (di laptop/CI), TIDAK dipasang di server production.
+# Pin versi persis setelah instalasi pertama:  pip freeze > requirements.lock
+scikit-learn
+skl2onnx
+onnxruntime
+numpy
