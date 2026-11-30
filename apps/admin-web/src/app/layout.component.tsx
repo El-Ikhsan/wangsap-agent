@@ -1,7 +1,8 @@
 import { LogOut, Menu } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { hasAny, ROLE_LABEL, useLogoutMutation, useMeQuery } from '@/access/auth.query';
+import { LoadingState } from '@/components/loading-state.component';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -79,7 +80,9 @@ export function Layout() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 p-3 sm:p-4 md:p-6">
-          <Outlet />
+          <Suspense fallback={<LoadingState rows={4} label="Memuat halaman…" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

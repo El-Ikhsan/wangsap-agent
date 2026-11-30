@@ -30,14 +30,15 @@ Lokasi: `core/src/<modul>/`, `db/src/schema/<modul>.schema.ts`, `db/src/reposito
 
 ## Aturan arsitektur (dijaga `bun run arch`)
 
-| Paket      | Berisi                                                                         | Tidak boleh                           |
-| ---------- | ------------------------------------------------------------------------------ | ------------------------------------- |
-| `core`     | tipe, **port** (interface), **rules** (fungsi murni), konstanta, template teks | use case, I/O, dependensi npm         |
-| `services` | **use case** yang merangkai port + rules + izin (CLI/MCP/API/worker)           | definisi port, SQL, `@recap/db`, HTTP |
-| `db`       | skema Drizzle, repository (`implements` port core), client, migrasi, seed      | aturan bisnis                         |
-| `ai`       | implementasi `IntentClassifier` (ONNX, Gemini)                                 | —                                     |
-| `config`   | env (zod) + logger (pino)                                                      | —                                     |
-| `apps/*`   | composition root + adapter (route, tool MCP, handler, adapter Baileys, CLI)    | aturan bisnis, query database         |
+| Paket            | Berisi                                                                               | Tidak boleh                                |
+| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `core`           | tipe, **port** (interface), **rules** (fungsi murni), konstanta, template teks       | use case, I/O, dependensi npm              |
+| `services`       | **use case** yang merangkai port + rules + izin (CLI/MCP/API/worker)                 | definisi port, SQL, `@recap/db`, HTTP      |
+| `db`             | skema Drizzle, repository (`implements` port core), client, migrasi, seed            | aturan bisnis                              |
+| `ai`             | implementasi `IntentClassifier` (ONNX, Gemini)                                       | —                                          |
+| `config`         | env (zod) + logger (pino)                                                            | —                                          |
+| `apps/*`         | composition root + adapter (route, tool MCP, handler, adapter Baileys, CLI)          | aturan bisnis, query database              |
+| `apps/admin-web` | SPA React (Vite); hanya `@recap/core` + `import type` dari `@recap/admin-api/client` | paket server, `node:*`, `Buffer`/`process` |
 
 - Di apps, **hanya `src/index.ts` (composition root) dan `src/bin/*`** yang boleh mengimpor `@recap/db`.
   File lain memakai `@recap/services` / port `@recap/core`.

@@ -45,4 +45,9 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run arch
+      - run: bun run names
+      # Termasuk Vitest admin-web (jsdom).
       - run: bun run test
+
+      - name: Build Admin UI
+        run: bun run --filter @recap/admin-web build

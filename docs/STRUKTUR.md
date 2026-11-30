@@ -35,7 +35,9 @@ recruiter-recap/
 │   │   │   ├── attendance/
 │   │   │   │   ├── invitations.routes.test.ts
 │   │   │   │   ├── invitations.routes.ts
+│   │   │   │   ├── positions.routes.ts
 │   │   │   │   ├── review.routes.ts
+│   │   │   │   ├── slots.routes.test.ts
 │   │   │   │   └── slots.routes.ts
 │   │   │   ├── channels/
 │   │   │   │   ├── channels.routes.test.ts
@@ -62,6 +64,106 @@ recruiter-recap/
 │   │   ├── package.json
 │   │   ├── tsconfig.json
 │   │   └── tsup.config.ts
+│   ├── admin-web/
+│   │   ├── src/
+│   │   │   ├── access/
+│   │   │   │   ├── auth.query.ts
+│   │   │   │   ├── login.page.test.tsx
+│   │   │   │   ├── login.page.tsx
+│   │   │   │   └── login.schema.ts
+│   │   │   ├── app/
+│   │   │   │   ├── auth-guard.component.tsx
+│   │   │   │   ├── forbidden.page.tsx
+│   │   │   │   ├── layout.component.test.tsx
+│   │   │   │   ├── layout.component.tsx
+│   │   │   │   ├── navigation.ts
+│   │   │   │   ├── not-found.page.tsx
+│   │   │   │   ├── providers.tsx
+│   │   │   │   └── router.tsx
+│   │   │   ├── attendance/
+│   │   │   │   ├── attendance.page.test.tsx
+│   │   │   │   ├── attendance.page.tsx
+│   │   │   │   ├── create-slot-dialog.component.tsx
+│   │   │   │   ├── invite-form.component.tsx
+│   │   │   │   ├── positions.query.ts
+│   │   │   │   ├── reason-dialog.component.tsx
+│   │   │   │   ├── review-card.component.tsx
+│   │   │   │   ├── review.page.test.tsx
+│   │   │   │   ├── review.page.tsx
+│   │   │   │   ├── review.query.ts
+│   │   │   │   ├── review.schema.ts
+│   │   │   │   ├── slot-detail.page.test.tsx
+│   │   │   │   ├── slot-detail.page.tsx
+│   │   │   │   ├── slot.schema.test.ts
+│   │   │   │   ├── slot.schema.ts
+│   │   │   │   ├── slots.page.tsx
+│   │   │   │   └── slots.query.ts
+│   │   │   ├── channels/
+│   │   │   │   ├── channels.page.test.tsx
+│   │   │   │   ├── channels.page.tsx
+│   │   │   │   ├── channels.query.ts
+│   │   │   │   ├── move-number-dialog.component.tsx
+│   │   │   │   └── move-number.schema.ts
+│   │   │   ├── components/
+│   │   │   │   ├── ui/
+│   │   │   │   │   ├── alert-dialog.tsx
+│   │   │   │   │   ├── badge.tsx
+│   │   │   │   │   ├── button.tsx
+│   │   │   │   │   ├── calendar.tsx
+│   │   │   │   │   ├── card.tsx
+│   │   │   │   │   ├── dialog.tsx
+│   │   │   │   │   ├── dropdown-menu.tsx
+│   │   │   │   │   ├── input.tsx
+│   │   │   │   │   ├── label.tsx
+│   │   │   │   │   ├── popover.tsx
+│   │   │   │   │   ├── select.tsx
+│   │   │   │   │   ├── separator.tsx
+│   │   │   │   │   ├── sheet.tsx
+│   │   │   │   │   ├── skeleton.tsx
+│   │   │   │   │   ├── sonner.tsx
+│   │   │   │   │   ├── switch.tsx
+│   │   │   │   │   ├── table.tsx
+│   │   │   │   │   └── textarea.tsx
+│   │   │   │   ├── confirm-dialog.component.tsx
+│   │   │   │   ├── data-table.component.tsx
+│   │   │   │   ├── date-picker.component.tsx
+│   │   │   │   ├── date-range-picker.component.tsx
+│   │   │   │   ├── empty-state.component.tsx
+│   │   │   │   ├── error-state.component.tsx
+│   │   │   │   ├── form-field.component.tsx
+│   │   │   │   ├── loading-state.component.tsx
+│   │   │   │   ├── page-header.component.tsx
+│   │   │   │   └── status-badge.component.tsx
+│   │   │   ├── lib/
+│   │   │   │   ├── api.ts
+│   │   │   │   ├── format.ts
+│   │   │   │   ├── notify.ts
+│   │   │   │   ├── query-client.ts
+│   │   │   │   └── utils.ts
+│   │   │   ├── recap/
+│   │   │   │   ├── overview.page.test.tsx
+│   │   │   │   ├── overview.page.tsx
+│   │   │   │   ├── recap-filters.component.tsx
+│   │   │   │   ├── recap-tables.component.tsx
+│   │   │   │   ├── recap.page.test.tsx
+│   │   │   │   ├── recap.page.tsx
+│   │   │   │   └── recap.query.ts
+│   │   │   ├── settings/
+│   │   │   │   ├── setting-item.component.tsx
+│   │   │   │   ├── settings.page.test.tsx
+│   │   │   │   ├── settings.page.tsx
+│   │   │   │   ├── settings.query.ts
+│   │   │   │   └── settings.schema.ts
+│   │   │   ├── testing/
+│   │   │   │   ├── render.tsx
+│   │   │   │   └── setup.ts
+│   │   │   ├── index.css
+│   │   │   └── main.tsx
+│   │   ├── components.json
+│   │   ├── index.html
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── vite.config.ts
 │   ├── mcp-server/
 │   │   ├── src/
 │   │   │   ├── access/
@@ -113,7 +215,8 @@ recruiter-recap/
 │   │   └── operasional.md
 │   ├── tasks/
 │   │   ├── revisi-01.md
-│   │   └── revisi-02-struktur.md
+│   │   ├── revisi-02-struktur.md
+│   │   └── revisi-03-ui.md
 │   └── STRUKTUR.md
 ├── infra/
 │   ├── backup/
@@ -292,6 +395,7 @@ recruiter-recap/
 │   ├── db-test.sh
 │   └── docs-tree.ts
 ├── .dependency-cruiser.cjs
+├── .dependency-cruiser.tsconfig.json
 ├── .env.example
 ├── .gitignore
 ├── .nvmrc

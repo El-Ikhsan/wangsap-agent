@@ -1,5 +1,29 @@
 # Runbook operasional
 
+## Memberi akses Admin UI ke user baru
+
+Admin UI: `https://<DOMAIN>/` (dev: `http://localhost:5173`). Akun dibuat lewat database + CLI
+(manajemen user dari UI belum ada).
+
+1. Tambah recruiter (role: `recruiter`, `supervisor`, atau `admin`; user/DB sesuai `.env.production`):
+
+   ```bash
+   docker compose -f infra/compose.prod.yml exec -T postgres \
+     psql -U recap -d recap \
+     -c "insert into recruiters (name, email, role) values ('Sari', 'sari@perusahaan.co.id', 'recruiter')"
+   ```
+
+2. Set password (diminta lewat prompt, min. 10 karakter):
+   `bun run admin user:set-password --email sari@perusahaan.co.id`
+   (seperti perintah CLI lain di runbook ini: dari checkout repo dengan `DATABASE_URL` mengarah ke
+   database tujuan).
+3. Bila recruiter punya nomor bot sendiri: `bot:create --owner <email>` (lihat bagian berikutnya).
+4. Kirim alamat UI ke user; minta login dan cek menu yang muncul sesuai role
+   (tabel izin: README → "Admin UI").
+
+Mencabut akses: `bun run admin user:revoke-sessions --email <email>` (paksa logout), lalu reset password
+ke nilai acak atau ubah role. Lupa password: ulangi langkah 2 (semua sesi lama otomatis dicabut).
+
 ## Menambah nomor/bot baru
 
 1. `bun run admin bot:create --name "Bot Sari" --owner sari@example.com --phone 0812xxxxxxx`
@@ -9,15 +33,19 @@
 
 ## Nomor kena banned / logout
 
-Gejala: log `nomor logout/banned`, `last_error` berisi `logged_out`, alert channel putus.
+Gejala: log `nomor logout/banned`, `last_error` berisi `logged_out`, alert channel putus,
+Admin UI → Nomor WhatsApp menampilkan status merah.
 
 1. Siapkan nomor baru (SIM baru, WhatsApp terpasang di HP).
-2. `bun run admin bot:move-number --bot <bot_id> --phone 0813xxxxxxx --reason banned --by admin@example.com`
+2. Admin UI → Nomor WhatsApp → **Pindah nomor** (butuh izin `channel:manage`), atau CLI:
+   `bun run admin bot:move-number --bot <bot_id> --phone 0813xxxxxxx --reason banned --by admin@example.com`
 3. Restart `wa-gateway`, scan QR untuk nomor baru.
 4. Pesan di outbox yang tertunda otomatis terkirim lewat nomor baru. History & rekap tidak berubah.
 5. Kabari kandidat aktif bahwa nomor recruiter berganti (opsional, lewat undangan ulang).
 
 ## Menyalakan / mematikan Gemini
+
+Admin UI → Pengaturan → "Klasifikasi dengan Gemini" (global atau khusus satu bot), atau CLI:
 
 ```bash
 bun run admin settings:set --key llm.enabled --value true  --by admin@example.com   # ON global
@@ -28,8 +56,8 @@ Berlaku dalam ±10 detik tanpa restart.
 
 ## Antrean `needs_review` menumpuk
 
-1. Lihat daftar via MCP `list_needs_review`.
-2. Putuskan: `bun run admin rsvp:set --invitation <id> --to confirmed --by sari@example.com --reason "..."`
+1. Lihat daftar di Admin UI → Antrean Review (atau MCP `list_needs_review`).
+2. Putuskan dari kartu di Admin UI, atau CLI: `bun run admin rsvp:set --invitation <id> --to confirmed --by sari@example.com --reason "..."`
 3. Keputusan ini otomatis menjadi data latih untuk model ML berikutnya.
 
 ## Restore backup

@@ -1,18 +1,34 @@
-import type { ReactNode } from 'react';
+import { lazy, type ReactNode, Suspense } from 'react';
 import type { RouteObject } from 'react-router';
-import { LoginPage } from '@/access/login.page';
-import { AttendancePage } from '@/attendance/attendance.page';
-import { ReviewPage } from '@/attendance/review.page';
-import { SlotDetailPage } from '@/attendance/slot-detail.page';
-import { SlotsPage } from '@/attendance/slots.page';
-import { ChannelsPage } from '@/channels/channels.page';
-import { OverviewPage } from '@/recap/overview.page';
-import { RecapPage } from '@/recap/recap.page';
-import { SettingsPage } from '@/settings/settings.page';
 import { AuthGuard, RequirePermission } from './auth-guard.component';
 import { Layout } from './layout.component';
 import { NAV, type NavItem } from './navigation';
 import { NotFoundPage } from './not-found.page';
+
+/** Halaman dimuat per route (code-splitting); Suspense ada di Layout & di route /login. */
+const LoginPage = lazy(() => import('@/access/login.page').then((m) => ({ default: m.LoginPage })));
+const AttendancePage = lazy(() =>
+  import('@/attendance/attendance.page').then((m) => ({ default: m.AttendancePage })),
+);
+const ReviewPage = lazy(() =>
+  import('@/attendance/review.page').then((m) => ({ default: m.ReviewPage })),
+);
+const SlotDetailPage = lazy(() =>
+  import('@/attendance/slot-detail.page').then((m) => ({ default: m.SlotDetailPage })),
+);
+const SlotsPage = lazy(() =>
+  import('@/attendance/slots.page').then((m) => ({ default: m.SlotsPage })),
+);
+const ChannelsPage = lazy(() =>
+  import('@/channels/channels.page').then((m) => ({ default: m.ChannelsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/settings/settings.page').then((m) => ({ default: m.SettingsPage })),
+);
+const OverviewPage = lazy(() =>
+  import('@/recap/overview.page').then((m) => ({ default: m.OverviewPage })),
+);
+const RecapPage = lazy(() => import('@/recap/recap.page').then((m) => ({ default: m.RecapPage })));
 
 const guarded = (nav: NavItem, element: ReactNode) => (
   <RequirePermission any={nav.any}>{element}</RequirePermission>
@@ -20,7 +36,14 @@ const guarded = (nav: NavItem, element: ReactNode) => (
 
 /** Route aplikasi — dipakai createBrowserRouter (main.tsx) dan createMemoryRouter (tes). */
 export const routes: RouteObject[] = [
-  { path: '/login', element: <LoginPage /> },
+  {
+    path: '/login',
+    element: (
+      <Suspense fallback={null}>
+        <LoginPage />
+      </Suspense>
+    ),
+  },
   {
     element: (
       <AuthGuard>

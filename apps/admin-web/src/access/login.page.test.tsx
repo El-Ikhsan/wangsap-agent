@@ -5,7 +5,7 @@ import { apiError, meFor, mockApi, renderApp } from '@/testing/render';
 import { safeNext } from './login.page';
 
 const fill = async () => {
-  await userEvent.type(screen.getByLabelText('Email'), 'a@x.test');
+  await userEvent.type(await screen.findByLabelText('Email'), 'a@x.test');
   await userEvent.type(screen.getByLabelText('Password'), 'rahasia-panjang');
   await userEvent.click(screen.getByRole('button', { name: /Masuk/ }));
 };

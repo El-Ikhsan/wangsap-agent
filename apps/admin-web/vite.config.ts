@@ -16,7 +16,30 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://localhost:3200', changeOrigin: false } },
   },
   preview: { port: 5173 },
-  build: { outDir: 'dist', sourcemap: false },
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // Vendor dipisah agar cache browser bertahan antar-deploy (aset bernama hash, cache panjang).
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            { name: 'router', test: /node_modules[\\/]react-router[\\/]/, priority: 20 },
+            {
+              name: 'ui',
+              test: /node_modules[\\/](radix-ui|@radix-ui|sonner|lucide-react)[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/testing/setup.ts'],

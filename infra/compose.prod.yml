@@ -55,23 +55,24 @@ services:
     build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: mcp-server } }
     deploy: { resources: { limits: { memory: 384m } } }
 
-  # HTTP API untuk dashboard (Hono). Hanya lewat Caddy di /api/*; Swagger mati di production.
-  # Set ADMIN_ALLOWED_ORIGINS=https://<DOMAIN> di .env.production.
+  # HTTP API untuk Admin UI (Hono). Hanya lewat Caddy di /api/*; Swagger mati di production.
+  # ADMIN_ALLOWED_ORIGINS=https://<DOMAIN> di .env.production (lihat .env.production.example).
   admin-api:
     <<: *app
     build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: admin-api } }
     deploy: { resources: { limits: { memory: 256m } } }
 
+  # Reverse proxy HTTPS + Admin UI statis (Caddyfile & hasil build admin-web dibundel di image).
   caddy:
-    image: caddy:2
+    build: { context: .., dockerfile: infra/docker/caddy.Dockerfile }
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
       DOMAIN: ${DOMAIN}
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on: [mcp-server, admin-api]
+    deploy: { resources: { limits: { memory: 128m } } }
 
 volumes:
   pgdata:
