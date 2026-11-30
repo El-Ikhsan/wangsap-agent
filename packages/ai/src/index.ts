@@ -1,2 +1,2 @@
-export * from './gemini-intent-classifier';
-export * from './onnx-intent-classifier';
+export * from './gemini.classifier';
+export * from './onnx.classifier';
