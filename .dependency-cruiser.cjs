@@ -34,6 +34,22 @@ module.exports = {
       to: { path: '(^|node_modules/)(drizzle-orm|drizzle-kit|pg)(/|$)' },
     },
     {
+      name: 'services-is-upper-layer',
+      comment:
+        'packages/services (use case bersama CLI/MCP/API) berada DI ATAS core & db; ' +
+        'core dan db tidak boleh mengimpornya.',
+      severity: 'error',
+      from: { path: '^packages/(core|db)/' },
+      to: { path: '^(packages/services/|@recap/services(/|$))' },
+    },
+    {
+      name: 'services-use-repositories-only',
+      comment: 'Services mengakses database hanya lewat repository @recap/db, bukan driver/ORM.',
+      severity: 'error',
+      from: { path: '^packages/services/' },
+      to: { path: '(^|node_modules/)(drizzle-orm|drizzle-kit|pg)(/|$)' },
+    },
+    {
       name: 'schema-is-internal',
       comment: 'Skema Drizzle hanya dipakai di dalam packages/db.',
       severity: 'error',

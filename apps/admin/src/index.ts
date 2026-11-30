@@ -5,13 +5,15 @@
 import { loadEnv } from '@recap/config';
 import { RSVP_STATUSES, type RsvpStatus } from '@recap/core';
 import { createDb, createRepositories, seedDev } from '@recap/db';
+import { adminCommands } from '@recap/services';
 import { Command } from 'commander';
-import { adminCommands } from './commands';
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, { max: 2, appName: 'admin' });
 const cmd = adminCommands(createRepositories(db));
 const program = new Command('recap-admin');
+/** Identitas operator CLI = recruiter dengan email `--by`. */
+const as = (email: string) => cmd.viewerByEmail(email);
 
 const run =
   <T>(fn: (o: T) => Promise<unknown>) =>
@@ -51,8 +53,8 @@ program
   .option('--reason <reason>', 'banned | retired', 'banned')
   .requiredOption('--by <email>', 'email admin')
   .action(
-    run((o: { bot: string; phone: string; reason: 'banned' | 'retired'; by: string }) =>
-      cmd.moveBotToNumber({ botId: o.bot, phone: o.phone, reason: o.reason, actorEmail: o.by }),
+    run(async (o: { bot: string; phone: string; reason: 'banned' | 'retired'; by: string }) =>
+      cmd.moveBotToNumber(await as(o.by), { botId: o.bot, phone: o.phone, reason: o.reason }),
     ),
   );
 
@@ -63,11 +65,10 @@ program
   .option('--location <text>')
   .requiredOption('--by <email>')
   .action(
-    run((o: { position: string; at: string; location?: string; by: string }) =>
-      cmd.createSlot({
+    run(async (o: { position: string; at: string; location?: string; by: string }) =>
+      cmd.createSlot(await as(o.by), {
         position: o.position,
         at: o.at,
-        actorEmail: o.by,
         ...(o.location ? { location: o.location } : {}),
       }),
     ),
@@ -81,12 +82,11 @@ program
   .option('--name <name>')
   .requiredOption('--by <email>', 'email recruiter pemilik bot (atau admin)')
   .action(
-    run((o: { bot: string; slot: string; phone: string; name?: string; by: string }) =>
-      cmd.invite({
+    run(async (o: { bot: string; slot: string; phone: string; name?: string; by: string }) =>
+      cmd.invite(await as(o.by), {
         botId: o.bot,
         slotId: o.slot,
         phone: o.phone,
-        actorEmail: o.by,
         ...(o.name ? { name: o.name } : {}),
       }),
     ),
@@ -98,8 +98,8 @@ program
   .requiredOption('--status <status>', 'attended | no_show')
   .requiredOption('--by <email>')
   .action(
-    run((o: { invitation: string; status: 'attended' | 'no_show'; by: string }) =>
-      cmd.markAttendance({ invitationId: o.invitation, status: o.status, actorEmail: o.by }),
+    run(async (o: { invitation: string; status: 'attended' | 'no_show'; by: string }) =>
+      cmd.markAttendance(await as(o.by), { invitationId: o.invitation, status: o.status }),
     ),
   );
 
@@ -110,11 +110,10 @@ program
   .requiredOption('--by <email>')
   .option('--reason <text>')
   .action(
-    run((o: { invitation: string; to: RsvpStatus; by: string; reason?: string }) =>
-      cmd.setRsvp({
+    run(async (o: { invitation: string; to: RsvpStatus; by: string; reason?: string }) =>
+      cmd.setRsvp(await as(o.by), {
         invitationId: o.invitation,
         to: o.to,
-        actorEmail: o.by,
         ...(o.reason ? { reason: o.reason } : {}),
       }),
     ),
@@ -128,11 +127,10 @@ program
   .option('--bot <uuid>', 'kosong = global')
   .requiredOption('--by <email>')
   .action(
-    run((o: { key: string; value: string; bot?: string; by: string }) =>
-      cmd.setSetting({
+    run(async (o: { key: string; value: string; bot?: string; by: string }) =>
+      cmd.setSetting(await as(o.by), {
         key: o.key,
         value: o.value,
-        actorEmail: o.by,
         ...(o.bot ? { botId: o.bot } : {}),
       }),
     ),

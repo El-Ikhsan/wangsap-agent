@@ -1,0 +1,79 @@
+import {
+  assertCan,
+  ownerScope,
+  type RecapDetailRow,
+  type RecapFilter,
+  RecapService,
+  type Viewer,
+} from '@recap/core';
+import type { ServiceRepos } from './ports';
+
+/**
+ * Use case baca (CLI/MCP/API). Scope data SELALU dari Viewer lewat ownerScope(),
+ * bukan dari parameter client — filter bot_id milik orang lain hanya menghasilkan data kosong.
+ */
+export function readServices(repos: Pick<ServiceRepos, 'recap' | 'ops'>) {
+  const recap = new RecapService(repos.recap);
+
+  return {
+    recapCounts: async (viewer: Viewer, filter: RecapFilter) => recap.counts(viewer, filter),
+
+    recapDetails: async (viewer: Viewer, filter: RecapFilter) => recap.details(viewer, filter),
+
+    listNeedsReview: async (viewer: Viewer, limit: number) =>
+      repos.ops.needsReview(ownerScope(viewer, 'review'), limit),
+
+    botHealth: async (viewer: Viewer) => repos.ops.botHealth(ownerScope(viewer, 'health')),
+
+    /** Ekspor rekap detail sebagai CSV (butuh `export:all`). Nomor tetap dalam bentuk tersamar. */
+    async exportRecapCsv(viewer: Viewer, filter: RecapFilter): Promise<string> {
+      assertCan(viewer, 'export:all');
+      return recapDetailsToCsv(await recap.details(viewer, filter));
+    },
+  };
+}
+
+export type ReadServices = ReturnType<typeof readServices>;
+
+const CSV_HEADER = [
+  'nama',
+  'nomor',
+  'posisi',
+  'jadwal_wib',
+  'status_rsvp',
+  'kehadiran',
+  'perlu_cek',
+] as const;
+
+const jakarta = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** Escape CSV (RFC 4180) + cegah formula injection saat dibuka di Excel/Sheets. */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+export function recapDetailsToCsv(rows: readonly RecapDetailRow[]): string {
+  const lines = rows.map((r) =>
+    [
+      r.contactName ?? '',
+      r.phoneMasked,
+      r.positionCode,
+      jakarta.format(r.startsAt),
+      r.rsvpStatus,
+      r.attendanceStatus ?? '',
+      r.needsReview ? 'ya' : 'tidak',
+    ]
+      .map(csvCell)
+      .join(','),
+  );
+  return `${[CSV_HEADER.join(','), ...lines].join('\r\n')}\r\n`;
+}

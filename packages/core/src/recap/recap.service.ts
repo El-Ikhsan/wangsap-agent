@@ -40,11 +40,11 @@ export class RecapService {
     return ownerScope(viewer, 'recap');
   }
 
-  counts(viewer: Viewer, filter: RecapFilter) {
+  async counts(viewer: Viewer, filter: RecapFilter) {
     return this.reader.counts(filter, this.scope(viewer));
   }
 
-  details(viewer: Viewer, filter: RecapFilter) {
+  async details(viewer: Viewer, filter: RecapFilter) {
     return this.reader.details(filter, this.scope(viewer));
   }
 }

@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { hasScope, ownerScope, RecapService, type Viewer } from '@recap/core';
+import { hasScope, type Viewer } from '@recap/core';
 import type { Repositories } from '@recap/db';
+import type { ReadServices } from '@recap/services';
 import { z } from 'zod';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'format YYYY-MM-DD');
@@ -10,18 +11,17 @@ const json = (data: unknown) => ({
 });
 
 /**
- * Tool read-only. Scope data SELALU dari viewer (token) lewat ownerScope(), bukan dari parameter.
+ * Tool read-only. Scope data SELALU dari viewer (token) — ditegakkan di @recap/services.
  * Tool hanya didaftarkan bila viewer punya izin untuk sumber datanya.
  * Tidak ada operasi tulis di sini (migrasi nomor, ubah status) — lihat apps/admin.
  */
 export function registerTools(
   server: McpServer,
-  deps: { repos: Pick<Repositories, 'recap' | 'ops' | 'recruiters'>; viewer: Viewer },
+  deps: { read: ReadServices; recruiters: Repositories['recruiters']; viewer: Viewer },
 ) {
-  const { repos, viewer } = deps;
-  const recap = new RecapService(repos.recap);
+  const { read, recruiters, viewer } = deps;
   const audit = (action: string, params: unknown) =>
-    repos.recruiters.audit({ recruiterId: viewer.recruiterId, source: 'mcp', action, params });
+    recruiters.audit({ recruiterId: viewer.recruiterId, source: 'mcp', action, params });
 
   if (hasScope(viewer, 'recap')) {
     server.registerTool(
@@ -46,8 +46,8 @@ export function registerTools(
           ...(a.position ? { positionCode: a.position } : {}),
           ...(a.bot_id ? { botId: a.bot_id } : {}),
         };
-        const counts = await recap.counts(viewer, filter);
-        const detail = a.detail ? await recap.details(viewer, filter) : undefined;
+        const counts = await read.recapCounts(viewer, filter);
+        const detail = a.detail ? await read.recapDetails(viewer, filter) : undefined;
         return json({ schema: 'recap.v1', filter, counts, detail });
       },
     );
@@ -65,7 +65,7 @@ export function registerTools(
         await audit('list_needs_review', { limit });
         return json({
           schema: 'needs_review.v1',
-          items: await repos.ops.needsReview(ownerScope(viewer, 'review'), limit),
+          items: await read.listNeedsReview(viewer, limit),
         });
       },
     );
@@ -83,7 +83,7 @@ export function registerTools(
         await audit('get_bot_health', {});
         return json({
           schema: 'bot_health.v1',
-          bots: await repos.ops.botHealth(ownerScope(viewer, 'health')),
+          bots: await read.botHealth(viewer),
         });
       },
     );

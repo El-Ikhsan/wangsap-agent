@@ -16,6 +16,7 @@
     "@recap/config": "workspace:*",
     "@recap/core": "workspace:*",
     "@recap/db": "workspace:*",
+    "@recap/services": "workspace:*",
     "commander": "^15.1.0"
   },
   "devDependencies": {

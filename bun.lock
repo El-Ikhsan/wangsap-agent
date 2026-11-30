@@ -22,6 +22,7 @@
         "@recap/config": "workspace:*",
         "@recap/core": "workspace:*",
         "@recap/db": "workspace:*",
+        "@recap/services": "workspace:*",
         "commander": "^15.1.0",
       },
       "devDependencies": {
@@ -36,6 +37,7 @@
         "@recap/config": "workspace:*",
         "@recap/core": "workspace:*",
         "@recap/db": "workspace:*",
+        "@recap/services": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -105,6 +107,14 @@
       "devDependencies": {
         "@types/pg": "^8.23.1",
         "drizzle-kit": "^0.31.11",
+      },
+    },
+    "packages/services": {
+      "name": "@recap/services",
+      "version": "0.0.0",
+      "dependencies": {
+        "@recap/core": "workspace:*",
+        "@recap/db": "workspace:*",
       },
     },
   },
@@ -308,6 +318,8 @@
     "@recap/db": ["@recap/db@workspace:packages/db"],
 
     "@recap/mcp-server": ["@recap/mcp-server@workspace:apps/mcp-server"],
+
+    "@recap/services": ["@recap/services@workspace:packages/services"],
 
     "@recap/wa-gateway": ["@recap/wa-gateway@workspace:apps/wa-gateway"],
 
