@@ -62,7 +62,7 @@ export const recapRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.read.recapCounts(
+        const rows = await deps.services.recap.recap.counts(
           c.get('session').viewer,
           toFilter(c.req.valid('query')),
         );
@@ -97,7 +97,7 @@ export const recapRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.read.recapDetails(
+        const rows = await deps.services.recap.recap.details(
           c.get('session').viewer,
           toFilter(c.req.valid('query')),
         );
@@ -137,7 +137,7 @@ export const recapRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const q = c.req.valid('query');
-        const csv = await deps.services.read.exportRecapCsv(c.get('session').viewer, toFilter(q));
+        const csv = await deps.services.recap.recap.exportCsv(c.get('session').viewer, toFilter(q));
         return c.body(csv, 200, {
           'Content-Type': 'text/csv; charset=utf-8',
           'Content-Disposition': `attachment; filename="rekap_${q.date_from}_${q.date_to}.csv"`,

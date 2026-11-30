@@ -1,4 +1,3 @@
-import type { Logger } from '@recap/config';
 import {
   type ConversationStore,
   formatJakarta,
@@ -9,19 +8,20 @@ import {
   SETTINGS,
   type SettingsReader,
 } from '@recap/core';
+import type { ServiceLogger } from '../shared';
 
 /**
  * Tier 1: template berbasis kata kunci, diisi data slot (jam, lokasi).
  * Tidak cocok → eskalasi ke recruiter (Tier 3). Agent LLM (Tier 4) nanti ditambahkan di sini.
  */
-export class ReplyRouter {
+export class AutoReplyService {
   constructor(
     private readonly repos: {
       conversations: ConversationStore;
       outbox: Pick<OutboxStore, 'enqueue'>;
     },
     private readonly settings: SettingsReader,
-    private readonly log: Logger,
+    private readonly log: ServiceLogger,
   ) {}
 
   async handleQuestion(conversationId: string, text: string, botId: string) {

@@ -38,7 +38,7 @@ export const channelRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.read.botHealth(c.get('session').viewer);
+        const rows = await deps.services.channels.channels.botHealth(c.get('session').viewer);
         return c.json(
           {
             items: rows.map((r) => ({
@@ -73,7 +73,7 @@ export const channelRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const b = c.req.valid('json');
-        const res = await deps.services.commands.moveBotToNumber(c.get('session').viewer, {
+        const res = await deps.services.channels.channels.moveBotToNumber(c.get('session').viewer, {
           botId: c.req.valid('param').botId,
           phone: b.phone,
           reason: b.reason,

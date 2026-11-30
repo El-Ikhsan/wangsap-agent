@@ -5,11 +5,10 @@
 import { createLogger, loadEnv } from '@recap/config';
 import { systemClock } from '@recap/core';
 import { createDb, createRepositories } from '@recap/db';
-import { InboundService } from '@recap/services';
+import { AutoReplyService, InboundService } from '@recap/services';
 import { PgBoss } from 'pg-boss';
 import { buildClassifier } from './classifier-factory';
 import { type ClassifyJob, classifyMessageHandler } from './jobs/classify-message';
-import { ReplyRouter } from './reply/reply-router';
 
 const CLASSIFY_QUEUE = 'classify-message';
 const REMINDER_QUEUE = 'send-reminders';
@@ -26,7 +25,7 @@ const attendance = new InboundService({
   clock: systemClock,
   minConfidence,
 });
-const replies = new ReplyRouter(repos.messaging, repos.settings.settings, log);
+const replies = new AutoReplyService(repos.messaging, repos.settings.settings, log);
 
 const boss = new PgBoss(env.DATABASE_URL);
 boss.on('error', (e) => log.error({ err: e }, 'pg-boss error'));

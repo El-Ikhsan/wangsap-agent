@@ -38,7 +38,7 @@ export const reviewRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.read.listNeedsReview(
+        const rows = await deps.services.attendance.review.listNeedsReview(
           c.get('session').viewer,
           c.req.valid('query').limit,
         );
@@ -79,7 +79,7 @@ export const reviewRoutes = (deps: AppDeps) =>
       async (c) => {
         const { invitationId } = c.req.valid('param');
         const body = c.req.valid('json');
-        await deps.services.commands.setRsvp(c.get('session').viewer, {
+        await deps.services.attendance.invitations.setRsvp(c.get('session').viewer, {
           invitationId,
           to: body.to,
           ...(body.reason ? { reason: body.reason } : {}),

@@ -59,7 +59,7 @@ export const authRoutes = (deps: AppDeps) =>
           throw new ApiError(429, 'rate_limited', 'terlalu banyak percobaan, coba lagi nanti');
         }
         const ua = c.req.header('user-agent');
-        const res = await deps.services.auth.login({
+        const res = await deps.services.access.auth.login({
           email,
           password,
           ...(ua ? { userAgent: ua } : {}),
@@ -84,7 +84,7 @@ export const authRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const s = c.get('session');
-        await deps.services.auth.logout(s.token, s.viewer);
+        await deps.services.access.auth.logout(s.token, s.viewer);
         clearSessionCookie(c, deps);
         return c.json({ ok: true as const }, 200);
       },

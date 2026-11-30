@@ -1,44 +1,78 @@
-import type { Clock } from '@recap/core';
-import { type AdminCommands, adminCommands } from './admin-commands';
-import { type AuthService, authService } from './auth';
-import type { AuditSource, ServiceRepos } from './ports';
-import { type ReadServices, readServices } from './read-services';
+import type {
+  AuditLog,
+  ChannelHealthStore,
+  ChannelStore,
+  InvitationStore,
+  RecapStore,
+  RecruiterStore,
+  ReviewStore,
+  SessionStore,
+  SettingsStore,
+  SlotStore,
+} from '@recap/core';
+import { createAuthService } from './access/auth.service';
+import { createInvitationService } from './attendance/invitation.service';
+import { createReviewService } from './attendance/review.service';
+import { createChannelService } from './channels/channel.service';
+import { RecapService } from './recap/recap.service';
+import { createSettingsService } from './settings/settings.service';
+import { type ServiceOptions, serviceContext } from './shared';
 
-export { type AdminCommands, adminCommands } from './admin-commands';
+export * from './access/auth.service';
 export * from './attendance/inbound.service';
+export * from './attendance/invitation.service';
+export * from './attendance/review.service';
+export * from './channels/channel.service';
+export * from './messaging/auto-reply.service';
+export * from './recap/recap.service';
+export * from './settings/settings.service';
 export {
-  type AuthenticatedSession,
-  type AuthService,
-  authService,
-  hashPassword,
-  hashToken,
-  MIN_PASSWORD_LENGTH,
-  SESSION_TTL_MS,
-  verifyPassword,
-} from './auth';
-export { NotFoundError, ValidationError } from './errors';
-export type { AuditSource, ServiceRepos } from './ports';
-export {
-  csvCell,
-  type ReadServices,
-  readServices,
-  recapDetailsToCsv,
-} from './read-services';
-export { RecapService } from './recap/recap.service';
-
-export type Services = { commands: AdminCommands; read: ReadServices; auth: AuthService };
+  NotFoundError,
+  type ServiceLogger,
+  type ServiceOptions,
+  type ServiceSource,
+  ValidationError,
+} from './shared';
 
 /**
- * Wiring semua use case dari repository (@recap/db createRepositories() memenuhi ServiceRepos).
- * `source` = asal aksi untuk audit: 'admin' (CLI) atau 'ui' (Admin API).
+ * Port yang dibutuhkan createServices, dikelompokkan per modul (sama seperti
+ * createRepositories di @recap/db, yang memenuhinya). Semua tipe dari @recap/core.
  */
-export function createServices(
-  repos: ServiceRepos,
-  opts: { clock?: Clock; source?: AuditSource } = {},
-): Services {
+export interface ServiceDeps {
+  access: { recruiters: RecruiterStore; sessions: SessionStore; audit: AuditLog };
+  channels: {
+    channels: Pick<ChannelStore, 'createBot' | 'moveToNumber' | 'ownerOf'>;
+    health: ChannelHealthStore;
+  };
+  attendance: { invitations: InvitationStore; slots: SlotStore; review: ReviewStore };
+  recap: { recap: RecapStore };
+  settings: { settings: SettingsStore };
+}
+
+/**
+ * Wiring use case CLI/MCP/API, dikelompokkan per modul.
+ * `source` = asal aksi untuk audit: 'admin' (CLI) atau 'ui' (Admin API).
+ * InboundService & AutoReplyService dirakit langsung oleh worker (butuh klasifier/logger).
+ */
+export function createServices(deps: ServiceDeps, opts: ServiceOptions = {}) {
+  const ctx = serviceContext(deps.access.audit, opts);
   return {
-    commands: adminCommands(repos, opts),
-    read: readServices(repos),
-    auth: authService(repos, opts.clock ? { clock: opts.clock } : {}),
+    access: {
+      auth: createAuthService(deps.access, opts.clock ? { clock: opts.clock } : {}),
+    },
+    channels: {
+      channels: createChannelService({ ...deps.channels, recruiters: deps.access.recruiters }, ctx),
+    },
+    attendance: {
+      invitations: createInvitationService(
+        { ...deps.attendance, channels: deps.channels.channels },
+        ctx,
+      ),
+      review: createReviewService(deps.attendance),
+    },
+    recap: { recap: new RecapService(deps.recap.recap) },
+    settings: { settings: createSettingsService(deps.settings, ctx) },
   };
 }
+
+export type Services = ReturnType<typeof createServices>;

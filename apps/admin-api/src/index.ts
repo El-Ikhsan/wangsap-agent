@@ -47,7 +47,7 @@ const server = serve({ fetch: app.fetch, port: env.ADMIN_API_PORT }, (info) => {
 
 // Bersihkan sesi kedaluwarsa tiap jam.
 const purge = setInterval(() => {
-  services.auth
+  services.access.auth
     .purgeExpired()
     .then((n) => n && log.info({ n }, 'sesi kedaluwarsa dihapus'))
     .catch((err) => log.error({ err }, 'gagal menghapus sesi kedaluwarsa'));

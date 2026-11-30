@@ -36,7 +36,7 @@ export const invitationRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const b = c.req.valid('json');
-        const res = await deps.services.commands.invite(c.get('session').viewer, {
+        const res = await deps.services.attendance.invitations.invite(c.get('session').viewer, {
           botId: b.bot_id,
           slotId: b.slot_id,
           phone: b.phone,
@@ -65,7 +65,7 @@ export const invitationRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        await deps.services.commands.markAttendance(c.get('session').viewer, {
+        await deps.services.attendance.invitations.markAttendance(c.get('session').viewer, {
           invitationId: c.req.valid('param').id,
           status: c.req.valid('json').status,
         });

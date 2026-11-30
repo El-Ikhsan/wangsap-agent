@@ -38,7 +38,7 @@ export const settingsRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.read.listSettings(c.get('session').viewer);
+        const rows = await deps.services.settings.settings.listSettings(c.get('session').viewer);
         return c.json(
           {
             items: rows.map((r) => ({
@@ -78,7 +78,7 @@ export const settingsRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const b = c.req.valid('json');
-        await deps.services.commands.setSettingValue(c.get('session').viewer, {
+        await deps.services.settings.settings.setSettingValue(c.get('session').viewer, {
           key: c.req.valid('param').key,
           value: b.value,
           ...(b.bot_id ? { botId: b.bot_id } : {}),

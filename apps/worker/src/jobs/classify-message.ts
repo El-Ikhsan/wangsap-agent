@@ -1,7 +1,6 @@
 import type { Logger } from '@recap/config';
 import type { MessageStore } from '@recap/core';
-import type { InboundService } from '@recap/services';
-import type { ReplyRouter } from '../reply/reply-router';
+import type { AutoReplyService, InboundService } from '@recap/services';
 
 export interface ClassifyJob {
   messageId: string;
@@ -12,7 +11,7 @@ export interface ClassifyJob {
 export function classifyMessageHandler(deps: {
   messages: Pick<MessageStore, 'getForClassification'>;
   attendance: InboundService;
-  replies: ReplyRouter;
+  replies: AutoReplyService;
   log: Logger;
 }) {
   return async (job: ClassifyJob) => {

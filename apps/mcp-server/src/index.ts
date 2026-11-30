@@ -8,7 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createLogger, loadEnv } from '@recap/config';
 import { createDb, createRepositories } from '@recap/db';
-import { readServices } from '@recap/services';
+import { createServices } from '@recap/services';
 import { createAuthenticator } from './auth';
 import { registerTools } from './tools';
 
@@ -16,7 +16,7 @@ const env = loadEnv();
 const log = createLogger('mcp-server', env.LOG_LEVEL);
 const { db } = createDb(env.DATABASE_URL, { max: 5, appName: 'mcp-server' });
 const repos = createRepositories(db);
-const read = readServices(repos);
+const services = createServices(repos);
 const authenticate = createAuthenticator(repos.access.recruiters, env.MCP_DEV_TOKENS);
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -44,7 +44,7 @@ const http = createServer(async (req, res) => {
 
   try {
     const server = new McpServer({ name: 'recruiter-recap', version: '0.1.0' });
-    registerTools(server, { read, audit: repos.access.audit, viewer });
+    registerTools(server, { services, audit: repos.access.audit, viewer });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();

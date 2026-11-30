@@ -133,7 +133,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@recap/core": "workspace:*",
-        "@recap/db": "workspace:*",
       },
     },
   },

@@ -47,7 +47,7 @@ export const slotRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const q = c.req.valid('query');
-        const rows = await deps.services.read.listSlots(c.get('session').viewer, {
+        const rows = await deps.services.attendance.invitations.listSlots(c.get('session').viewer, {
           dateFrom: q.date_from,
           dateTo: q.date_to,
         });
@@ -81,11 +81,14 @@ export const slotRoutes = (deps: AppDeps) =>
       }),
       async (c) => {
         const b = c.req.valid('json');
-        const slot = await deps.services.commands.createSlot(c.get('session').viewer, {
-          position: b.position_code,
-          at: b.starts_at,
-          ...(b.location ? { location: b.location } : {}),
-        });
+        const slot = await deps.services.attendance.invitations.createSlot(
+          c.get('session').viewer,
+          {
+            position: b.position_code,
+            at: b.starts_at,
+            ...(b.location ? { location: b.location } : {}),
+          },
+        );
         return c.json({ id: slot.id }, 201);
       },
     );

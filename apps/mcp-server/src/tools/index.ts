@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { type AuditLog, hasScope, type Viewer } from '@recap/core';
-import type { ReadServices } from '@recap/services';
+import type { Services } from '@recap/services';
 import { z } from 'zod';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'format YYYY-MM-DD');
@@ -16,9 +16,9 @@ const json = (data: unknown) => ({
  */
 export function registerTools(
   server: McpServer,
-  deps: { read: ReadServices; audit: AuditLog; viewer: Viewer },
+  deps: { services: Services; audit: AuditLog; viewer: Viewer },
 ) {
-  const { read, viewer } = deps;
+  const { services, viewer } = deps;
   const audit = (action: string, params: unknown) =>
     deps.audit.audit({ recruiterId: viewer.recruiterId, source: 'mcp', action, params });
 
@@ -45,8 +45,8 @@ export function registerTools(
           ...(a.position ? { positionCode: a.position } : {}),
           ...(a.bot_id ? { botId: a.bot_id } : {}),
         };
-        const counts = await read.recapCounts(viewer, filter);
-        const detail = a.detail ? await read.recapDetails(viewer, filter) : undefined;
+        const counts = await services.recap.recap.counts(viewer, filter);
+        const detail = a.detail ? await services.recap.recap.details(viewer, filter) : undefined;
         return json({ schema: 'recap.v1', filter, counts, detail });
       },
     );
@@ -64,7 +64,7 @@ export function registerTools(
         await audit('list_needs_review', { limit });
         return json({
           schema: 'needs_review.v1',
-          items: await read.listNeedsReview(viewer, limit),
+          items: await services.attendance.review.listNeedsReview(viewer, limit),
         });
       },
     );
@@ -82,7 +82,7 @@ export function registerTools(
         await audit('get_bot_health', {});
         return json({
           schema: 'bot_health.v1',
-          bots: await read.botHealth(viewer),
+          bots: await services.channels.channels.botHealth(viewer),
         });
       },
     );

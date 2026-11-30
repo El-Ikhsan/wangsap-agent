@@ -1,7 +1,13 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { type Clock, systemClock, type Viewer } from '@recap/core';
-import { NotFoundError, ValidationError } from './errors';
-import type { ServiceRepos } from './ports';
+import {
+  type AuditLog,
+  type Clock,
+  type RecruiterStore,
+  type SessionStore,
+  systemClock,
+  type Viewer,
+} from '@recap/core';
+import { NotFoundError, ValidationError } from '../shared';
 
 // ---------- Password (scrypt, tanpa dependensi native) ----------
 
@@ -73,14 +79,21 @@ export interface AuthenticatedSession {
   refreshed: boolean;
 }
 
-export function authService(
-  repos: Pick<ServiceRepos, 'access'>,
+export function createAuthService(
+  deps: { recruiters: RecruiterStore; sessions: SessionStore; audit: AuditLog },
   opts: { clock?: Clock; ttlMs?: number } = {},
 ) {
   const clock = opts.clock ?? systemClock;
   const ttlMs = opts.ttlMs ?? SESSION_TTL_MS;
 
   return {
+    /** Cari viewer dari email — dipakai adapter yang mengidentifikasi user lewat email (CLI). */
+    async viewerByEmail(email: string): Promise<Viewer> {
+      const v = await deps.recruiters.findViewerByEmail(email);
+      if (!v) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
+      return v;
+    },
+
     /**
      * Login email + password. Gagal (email tak dikenal, password belum diset, salah)
      * selalu `null` — pemanggil menampilkan pesan generik.
@@ -92,7 +105,7 @@ export function authService(
       email: string;
       expiresAt: Date;
     } | null> {
-      const cred = await repos.access.recruiters.findCredentialsByEmail(o.email.trim());
+      const cred = await deps.recruiters.findCredentialsByEmail(o.email.trim());
       if (!cred?.passwordHash) {
         await verifyPassword(o.password, await getDummyHash());
         return null;
@@ -101,13 +114,13 @@ export function authService(
 
       const token = randomBytes(32).toString('base64url');
       const expiresAt = new Date(clock.now().getTime() + ttlMs);
-      await repos.access.sessions.create({
+      await deps.sessions.create({
         idHash: hashToken(token),
         recruiterId: cred.viewer.recruiterId,
         expiresAt,
         ...(o.userAgent ? { userAgent: o.userAgent.slice(0, 300) } : {}),
       });
-      await repos.access.audit.audit({
+      await deps.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'ui',
         action: 'auth:login',
@@ -120,7 +133,7 @@ export function authService(
       if (!token) return null;
       const now = clock.now();
       const idHash = hashToken(token);
-      const s = await repos.access.sessions.findValid(idHash, now);
+      const s = await deps.sessions.findValid(idHash, now);
       if (!s) return null;
       if (now.getTime() - s.lastSeenAt.getTime() < TOUCH_INTERVAL_MS) {
         return {
@@ -132,13 +145,13 @@ export function authService(
         };
       }
       const expiresAt = new Date(now.getTime() + ttlMs);
-      await repos.access.sessions.touch(idHash, now, expiresAt);
+      await deps.sessions.touch(idHash, now, expiresAt);
       return { viewer: s.viewer, name: s.name, email: s.email, expiresAt, refreshed: true };
     },
 
     async logout(token: string, viewer: Viewer) {
-      await repos.access.sessions.revoke(hashToken(token));
-      await repos.access.audit.audit({
+      await deps.sessions.revoke(hashToken(token));
+      await deps.audit.audit({
         recruiterId: viewer.recruiterId,
         source: 'ui',
         action: 'auth:logout',
@@ -149,14 +162,11 @@ export function authService(
     async setPassword(email: string, password: string) {
       if (password.length < MIN_PASSWORD_LENGTH)
         throw new ValidationError(`password minimal ${MIN_PASSWORD_LENGTH} karakter`);
-      const cred = await repos.access.recruiters.findCredentialsByEmail(email.trim());
+      const cred = await deps.recruiters.findCredentialsByEmail(email.trim());
       if (!cred) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
-      await repos.access.recruiters.setPasswordHash(
-        cred.viewer.recruiterId,
-        await hashPassword(password),
-      );
-      const revoked = await repos.access.sessions.revokeAllFor(cred.viewer.recruiterId);
-      await repos.access.audit.audit({
+      await deps.recruiters.setPasswordHash(cred.viewer.recruiterId, await hashPassword(password));
+      const revoked = await deps.sessions.revokeAllFor(cred.viewer.recruiterId);
+      await deps.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'admin',
         action: 'user:set-password',
@@ -167,10 +177,10 @@ export function authService(
 
     /** Operator (CLI): cabut semua sesi user tanpa mengubah password. */
     async revokeAllSessions(email: string) {
-      const cred = await repos.access.recruiters.findCredentialsByEmail(email.trim());
+      const cred = await deps.recruiters.findCredentialsByEmail(email.trim());
       if (!cred) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
-      const revoked = await repos.access.sessions.revokeAllFor(cred.viewer.recruiterId);
-      await repos.access.audit.audit({
+      const revoked = await deps.sessions.revokeAllFor(cred.viewer.recruiterId);
+      await deps.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'admin',
         action: 'user:revoke-sessions',
@@ -179,8 +189,8 @@ export function authService(
       return { revokedSessions: revoked };
     },
 
-    purgeExpired: () => repos.access.sessions.purgeExpired(clock.now()),
+    purgeExpired: () => deps.sessions.purgeExpired(clock.now()),
   };
 }
 
-export type AuthService = ReturnType<typeof authService>;
+export type AuthService = ReturnType<typeof createAuthService>;

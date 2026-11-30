@@ -38,7 +38,7 @@ export function session(deps: AppDeps, publicPaths: readonly string[]): Middlewa
     if (isPublic.has(c.req.path)) return next();
 
     const token = getCookie(c, sessionCookieName(deps.config.nodeEnv));
-    const s = await deps.services.auth.authenticate(token);
+    const s = await deps.services.access.auth.authenticate(token);
     if (!s || !token) {
       if (token) clearSessionCookie(c, deps);
       throw new ApiError(401, 'unauthorized', 'silakan login');
