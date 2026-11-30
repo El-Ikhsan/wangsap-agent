@@ -7,10 +7,14 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createLogger, loadEnv } from '@recap/config';
+import { hasScope } from '@recap/core';
 import { createDb, createRepositories } from '@recap/db';
 import { createServices } from '@recap/services';
-import { createAuthenticator } from './auth';
-import { registerTools } from './tools';
+import { createAuthenticator } from './access/token.middleware';
+import { registerReviewTools } from './attendance/review.tools';
+import { registerHealthTools } from './channels/health.tools';
+import { registerRecapTools } from './recap/recap.tools';
+import { type ToolContext, toolContext } from './shared/tool-context';
 
 const env = loadEnv();
 const log = createLogger('mcp-server', env.LOG_LEVEL);
@@ -18,6 +22,17 @@ const { db } = createDb(env.DATABASE_URL, { max: 5, appName: 'mcp-server' });
 const repos = createRepositories(db);
 const services = createServices(repos);
 const authenticate = createAuthenticator(repos.access.recruiters, env.MCP_DEV_TOKENS);
+
+/**
+ * Tool read-only. Scope data SELALU dari viewer (token) — ditegakkan di @recap/services.
+ * Tool hanya didaftarkan bila viewer punya izin untuk sumber datanya.
+ * Tidak ada operasi tulis di sini (migrasi nomor, ubah status) — lihat apps/admin.
+ */
+function registerTools(server: McpServer, ctx: ToolContext) {
+  if (hasScope(ctx.viewer, 'recap')) registerRecapTools(server, ctx);
+  if (hasScope(ctx.viewer, 'review')) registerReviewTools(server, ctx);
+  if (hasScope(ctx.viewer, 'health')) registerHealthTools(server, ctx);
+}
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -44,7 +59,7 @@ const http = createServer(async (req, res) => {
 
   try {
     const server = new McpServer({ name: 'recruiter-recap', version: '0.1.0' });
-    registerTools(server, { services, audit: repos.access.audit, viewer });
+    registerTools(server, toolContext({ services, audit: repos.access.audit, viewer }));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();
