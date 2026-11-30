@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 import { LoginPage } from '@/access/login.page';
+import { ReviewPage } from '@/attendance/review.page';
+import { OverviewPage } from '@/recap/overview.page';
+import { RecapPage } from '@/recap/recap.page';
 import { AuthGuard, RequirePermission } from './auth-guard.component';
 import { ComingSoonPage } from './coming-soon.page';
 import { Layout } from './layout.component';
@@ -21,9 +24,9 @@ export const routes: RouteObject[] = [
       </AuthGuard>
     ),
     children: [
-      { index: true, element: guarded(NAV.overview, <ComingSoonPage title="Ringkasan" />) },
-      { path: 'recap', element: guarded(NAV.recap, <ComingSoonPage title="Rekap" />) },
-      { path: 'review', element: guarded(NAV.review, <ComingSoonPage title="Antrean Review" />) },
+      { index: true, element: guarded(NAV.overview, <OverviewPage />) },
+      { path: 'recap', element: guarded(NAV.recap, <RecapPage />) },
+      { path: 'review', element: guarded(NAV.review, <ReviewPage />) },
       {
         path: 'slots',
         element: guarded(NAV.slots, <ComingSoonPage title="Jadwal & Undangan" />),
