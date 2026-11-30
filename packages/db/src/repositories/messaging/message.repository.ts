@@ -1,16 +1,15 @@
-import type { AckEvent, InboundEvent } from '@recap/core';
+import type {
+  AckEvent,
+  InboundEvent,
+  MessageForClassification,
+  MessageStore,
+  SavedInbound,
+} from '@recap/core';
 import { and, eq, sql } from 'drizzle-orm';
-import type { Db } from '../client';
-import { contacts, conversations, messages, waAccounts } from '../schema';
+import type { Db } from '../../client';
+import { contacts, conversations, messages, waAccounts } from '../../schema';
 
-export interface SavedInbound {
-  messageId: string;
-  botId: string;
-  contactId: string;
-  conversationId: string;
-}
-
-export class MessageRepository {
+export class MessageRepository implements MessageStore {
   constructor(private readonly db: Db) {}
 
   /**
@@ -91,7 +90,7 @@ export class MessageRepository {
       .where(and(eq(messages.waAccountId, e.waAccountId), eq(messages.waMessageId, e.waMessageId)));
   }
 
-  async getForClassification(messageId: string) {
+  async getForClassification(messageId: string): Promise<MessageForClassification | null> {
     const [row] = await this.db
       .select({ id: messages.id, body: messages.body, conversationId: messages.conversationId })
       .from(messages)

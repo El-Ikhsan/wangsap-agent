@@ -1,5 +1,4 @@
-import type { Clock, RecapRow, Viewer } from '@recap/core';
-import type { SessionRecord } from '@recap/db';
+import type { Clock, RecapRow, SessionRecord, Viewer } from '@recap/core';
 import { createServices, hashPassword, type ServiceRepos } from '@recap/services';
 import { createApp } from '../app';
 import { LoginRateLimiter } from '../rate-limit';
@@ -103,105 +102,118 @@ export async function buildTestApp(o: { nodeEnv?: AppDeps['config']['nodeEnv'] }
   };
 
   const repos: ServiceRepos = {
-    recruiters: {
-      findViewerByEmail: async (e) => byEmail(e)?.viewer ?? null,
-      findCredentialsByEmail: async (e) => byEmail(e) ?? null,
-      setPasswordHash: async (id, h) => {
-        const u = users.find((x) => x.viewer.recruiterId === id);
-        if (u) u.passwordHash = h;
+    access: {
+      recruiters: {
+        findViewerByEmail: async (e) => byEmail(e)?.viewer ?? null,
+        findCredentialsByEmail: async (e) => byEmail(e) ?? null,
+        setPasswordHash: async (id, h) => {
+          const u = users.find((x) => x.viewer.recruiterId === id);
+          if (u) u.passwordHash = h;
+        },
       },
-      audit: async (a) => {
-        log.audits.push({ recruiterId: a.recruiterId, source: a.source, action: a.action });
+      sessions: {
+        create: async (s) => {
+          sessions.set(s.idHash, {
+            recruiterId: s.recruiterId,
+            expiresAt: s.expiresAt,
+            lastSeenAt: clock.now(),
+          });
+        },
+        findValid: async (idHash, now): Promise<SessionRecord | null> => {
+          const s = sessions.get(idHash);
+          const u = s && users.find((x) => x.viewer.recruiterId === s.recruiterId);
+          if (!s || !u || s.expiresAt <= now) return null;
+          return {
+            viewer: u.viewer,
+            name: u.name,
+            email: u.email,
+            expiresAt: s.expiresAt,
+            lastSeenAt: s.lastSeenAt,
+          };
+        },
+        touch: async (idHash, now, expiresAt) => {
+          const s = sessions.get(idHash);
+          if (s) Object.assign(s, { lastSeenAt: now, expiresAt });
+        },
+        revoke: async (idHash) => {
+          sessions.delete(idHash);
+        },
+        revokeAllFor: async (id) => {
+          let n = 0;
+          for (const [k, s] of sessions) if (s.recruiterId === id && sessions.delete(k)) n++;
+          return n;
+        },
+        purgeExpired: async () => 0,
       },
-    },
-    sessions: {
-      create: async (s) => {
-        sessions.set(s.idHash, {
-          recruiterId: s.recruiterId,
-          expiresAt: s.expiresAt,
-          lastSeenAt: clock.now(),
-        });
+      audit: {
+        audit: async (a) => {
+          log.audits.push({ recruiterId: a.recruiterId, source: a.source, action: a.action });
+        },
       },
-      findValid: async (idHash, now): Promise<SessionRecord | null> => {
-        const s = sessions.get(idHash);
-        const u = s && users.find((x) => x.viewer.recruiterId === s.recruiterId);
-        if (!s || !u || s.expiresAt <= now) return null;
-        return {
-          viewer: u.viewer,
-          name: u.name,
-          email: u.email,
-          expiresAt: s.expiresAt,
-          lastSeenAt: s.lastSeenAt,
-        };
-      },
-      touch: async (idHash, now, expiresAt) => {
-        const s = sessions.get(idHash);
-        if (s) Object.assign(s, { lastSeenAt: now, expiresAt });
-      },
-      revoke: async (idHash) => {
-        sessions.delete(idHash);
-      },
-      revokeAllFor: async (id) => {
-        let n = 0;
-        for (const [k, s] of sessions) if (s.recruiterId === id && sessions.delete(k)) n++;
-        return n;
-      },
-      purgeExpired: async () => 0,
     },
     channels: {
-      ownerOf: async (botId) => botOwner.get(botId) ?? null,
-      createBot: async () => ({ botId: 'x', waAccountId: 'y' }),
-      moveToNumber: async () => ({ oldWaAccountId: 'old', newWaAccountId: 'new' }),
+      channels: {
+        ownerOf: async (botId) => botOwner.get(botId) ?? null,
+        createBot: async () => ({ botId: 'x', waAccountId: 'y' }),
+        moveToNumber: async () => ({ oldWaAccountId: 'old', newWaAccountId: 'new' }),
+      },
+      health: { botHealth: async () => [] },
     },
-    recruitment: {
-      createSlot: async () => ({ id: 'slot-1' }),
-      invite: async () => ({ invitationId: 'inv-new' }),
-      listSlots: async () => [],
-    },
-    invitations: {
-      ownerOf: async (id) => (id === IDS.invA ? IDS.recA : null),
-      getById: async (id) =>
-        id === IDS.invA
-          ? {
-              rsvpStatus: 'invited',
-              attendanceStatus: null,
-              startsAt: new Date('2026-11-30T02:00:00Z'),
-            }
-          : null,
-      recordAttendance: async () => {},
-      applyRsvpChange: async () => {},
+    attendance: {
+      invitations: {
+        ownerOf: async (id) => (id === IDS.invA ? IDS.recA : null),
+        getById: async (id) =>
+          id === IDS.invA
+            ? {
+                rsvpStatus: 'invited',
+                attendanceStatus: null,
+                startsAt: new Date('2026-11-30T02:00:00Z'),
+              }
+            : null,
+        recordAttendance: async () => {},
+        applyRsvpChange: async () => {},
+        findActive: async () => null,
+        markNeedsReview: async () => {},
+        invite: async () => ({ invitationId: 'inv-new' }),
+      },
+      slots: {
+        createSlot: async () => ({ id: 'slot-1' }),
+        listSlots: async () => [],
+      },
+      review: { needsReview: async () => [] },
     },
     settings: {
-      set: async (s) => {
-        log.settings.push({ key: s.key, value: s.value, source: s.source });
+      settings: {
+        get: async (_k, fallback) => fallback,
+        set: async (s) => {
+          log.settings.push({ key: s.key, value: s.value, source: s.source });
+        },
+        list: async () => [],
       },
-      list: async () => [],
     },
     recap: {
-      counts: async (f, ownerId) => {
-        log.recapOwners.push(ownerId);
-        return recapRows
-          .filter((r) => (!ownerId || r.ownerId === ownerId) && (!f.botId || r.botId === f.botId))
-          .map(({ botId: _b, ownerId: _o, ...r }) => r);
+      recap: {
+        counts: async (f, ownerId) => {
+          log.recapOwners.push(ownerId);
+          return recapRows
+            .filter((r) => (!ownerId || r.ownerId === ownerId) && (!f.botId || r.botId === f.botId))
+            .map(({ botId: _b, ownerId: _o, ...r }) => r);
+        },
+        details: async (_f, ownerId) => {
+          log.recapOwners.push(ownerId);
+          return [
+            {
+              contactName: 'Rina',
+              phoneMasked: '+62857****0001',
+              positionCode: 'A',
+              startsAt: new Date('2026-12-02T02:00:00Z'),
+              rsvpStatus: 'confirmed',
+              attendanceStatus: null,
+              needsReview: false,
+            },
+          ];
+        },
       },
-      details: async (_f, ownerId) => {
-        log.recapOwners.push(ownerId);
-        return [
-          {
-            contactName: 'Rina',
-            phoneMasked: '+62857****0001',
-            positionCode: 'A',
-            startsAt: new Date('2026-12-02T02:00:00Z'),
-            rsvpStatus: 'confirmed',
-            attendanceStatus: null,
-            needsReview: false,
-          },
-        ];
-      },
-    },
-    ops: {
-      needsReview: async () => [],
-      botHealth: async () => [],
     },
   };
 

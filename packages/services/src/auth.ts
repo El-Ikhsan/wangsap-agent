@@ -74,7 +74,7 @@ export interface AuthenticatedSession {
 }
 
 export function authService(
-  repos: Pick<ServiceRepos, 'recruiters' | 'sessions'>,
+  repos: Pick<ServiceRepos, 'access'>,
   opts: { clock?: Clock; ttlMs?: number } = {},
 ) {
   const clock = opts.clock ?? systemClock;
@@ -92,7 +92,7 @@ export function authService(
       email: string;
       expiresAt: Date;
     } | null> {
-      const cred = await repos.recruiters.findCredentialsByEmail(o.email.trim());
+      const cred = await repos.access.recruiters.findCredentialsByEmail(o.email.trim());
       if (!cred?.passwordHash) {
         await verifyPassword(o.password, await getDummyHash());
         return null;
@@ -101,13 +101,13 @@ export function authService(
 
       const token = randomBytes(32).toString('base64url');
       const expiresAt = new Date(clock.now().getTime() + ttlMs);
-      await repos.sessions.create({
+      await repos.access.sessions.create({
         idHash: hashToken(token),
         recruiterId: cred.viewer.recruiterId,
         expiresAt,
         ...(o.userAgent ? { userAgent: o.userAgent.slice(0, 300) } : {}),
       });
-      await repos.recruiters.audit({
+      await repos.access.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'ui',
         action: 'auth:login',
@@ -120,7 +120,7 @@ export function authService(
       if (!token) return null;
       const now = clock.now();
       const idHash = hashToken(token);
-      const s = await repos.sessions.findValid(idHash, now);
+      const s = await repos.access.sessions.findValid(idHash, now);
       if (!s) return null;
       if (now.getTime() - s.lastSeenAt.getTime() < TOUCH_INTERVAL_MS) {
         return {
@@ -132,13 +132,13 @@ export function authService(
         };
       }
       const expiresAt = new Date(now.getTime() + ttlMs);
-      await repos.sessions.touch(idHash, now, expiresAt);
+      await repos.access.sessions.touch(idHash, now, expiresAt);
       return { viewer: s.viewer, name: s.name, email: s.email, expiresAt, refreshed: true };
     },
 
     async logout(token: string, viewer: Viewer) {
-      await repos.sessions.revoke(hashToken(token));
-      await repos.recruiters.audit({
+      await repos.access.sessions.revoke(hashToken(token));
+      await repos.access.audit.audit({
         recruiterId: viewer.recruiterId,
         source: 'ui',
         action: 'auth:logout',
@@ -149,11 +149,14 @@ export function authService(
     async setPassword(email: string, password: string) {
       if (password.length < MIN_PASSWORD_LENGTH)
         throw new ValidationError(`password minimal ${MIN_PASSWORD_LENGTH} karakter`);
-      const cred = await repos.recruiters.findCredentialsByEmail(email.trim());
+      const cred = await repos.access.recruiters.findCredentialsByEmail(email.trim());
       if (!cred) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
-      await repos.recruiters.setPasswordHash(cred.viewer.recruiterId, await hashPassword(password));
-      const revoked = await repos.sessions.revokeAllFor(cred.viewer.recruiterId);
-      await repos.recruiters.audit({
+      await repos.access.recruiters.setPasswordHash(
+        cred.viewer.recruiterId,
+        await hashPassword(password),
+      );
+      const revoked = await repos.access.sessions.revokeAllFor(cred.viewer.recruiterId);
+      await repos.access.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'admin',
         action: 'user:set-password',
@@ -164,10 +167,10 @@ export function authService(
 
     /** Operator (CLI): cabut semua sesi user tanpa mengubah password. */
     async revokeAllSessions(email: string) {
-      const cred = await repos.recruiters.findCredentialsByEmail(email.trim());
+      const cred = await repos.access.recruiters.findCredentialsByEmail(email.trim());
       if (!cred) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
-      const revoked = await repos.sessions.revokeAllFor(cred.viewer.recruiterId);
-      await repos.recruiters.audit({
+      const revoked = await repos.access.sessions.revokeAllFor(cred.viewer.recruiterId);
+      await repos.access.audit.audit({
         recruiterId: cred.viewer.recruiterId,
         source: 'admin',
         action: 'user:revoke-sessions',
@@ -176,7 +179,7 @@ export function authService(
       return { revokedSessions: revoked };
     },
 
-    purgeExpired: () => repos.sessions.purgeExpired(clock.now()),
+    purgeExpired: () => repos.access.sessions.purgeExpired(clock.now()),
   };
 }
 

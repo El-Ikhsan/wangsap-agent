@@ -6,7 +6,7 @@ Alur setiap perubahan skema:
 
 1. Ubah file di `src/schema/`.
 2. `bun run db:generate --name <deskripsi_singkat>` → file `NNNN_<nama>.sql` baru.
-3. **Review SQL-nya** (bandingkan dengan `reference/schema.sql` untuk migrasi awal).
+3. **Review SQL-nya** (bandingkan dengan skema di `src/schema/*.schema.ts`; jalankan `bun run db:test`).
 4. `bun run db:migrate`, lalu `bun run db:test` (uji kontrak skema).
 5. Commit skema + file migrasi bersama.
 

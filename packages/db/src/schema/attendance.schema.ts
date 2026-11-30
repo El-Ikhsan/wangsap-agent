@@ -1,8 +1,9 @@
+import { ACTOR_KINDS, ATTENDANCE_STATUSES, EVENT_FIELDS, RSVP_STATUSES } from '@recap/core';
 import { boolean, check, index, numeric, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, ddl, inList, tstz } from './_helpers';
-import { contacts, messages } from './conversation';
-import { ACTOR_KINDS, ATTENDANCE_STATUSES, EVENT_FIELDS, RSVP_STATUSES } from './enums';
-import { bots, recruiters } from './identity';
+import { recruiters } from './access.schema';
+import { bots } from './channels.schema';
+import { contacts, messages } from './messaging.schema';
 
 export const positions = pgTable('positions', {
   code: text('code').primaryKey(), // 'A', 'B', ...

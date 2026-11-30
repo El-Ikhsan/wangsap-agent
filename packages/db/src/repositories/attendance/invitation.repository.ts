@@ -1,17 +1,23 @@
-import type { Invitation, InvitationStore, RsvpChange } from '@recap/core';
-import { and, asc, eq, gt } from 'drizzle-orm';
-import type { Db } from '../client';
-import { bots, interviewSlots, invitationEvents, invitations } from '../schema';
+import type { Invitation, InvitationStore, InvitationSummary, RsvpChange } from '@recap/core';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import type { Db } from '../../client';
+import {
+  bots,
+  contacts,
+  conversations,
+  interviewSlots,
+  invitationEvents,
+  invitations,
+  outbox,
+} from '../../schema';
 
 export class OptimisticLockError extends Error {}
 
 /** Toleransi: balasan sampai 12 jam setelah jadwal masih dianggap untuk undangan itu. */
 const GRACE_MS = 12 * 3600_000;
 
-/** Adapter Postgres untuk port InvitationRepository milik core. */
-export class PgInvitationRepository
-  implements Pick<InvitationStore, 'findActive' | 'applyRsvpChange' | 'markNeedsReview'>
-{
+/** Adapter Postgres untuk port InvitationStore milik core. */
+export class InvitationRepository implements InvitationStore {
   constructor(private readonly db: Db) {}
 
   async findActive(botId: string, contactId: string, now: Date): Promise<Invitation | null> {
@@ -42,7 +48,7 @@ export class PgInvitationRepository
     return row ?? null;
   }
 
-  async getById(id: string) {
+  async getById(id: string): Promise<InvitationSummary | null> {
     const [row] = await this.db
       .select({
         rsvpStatus: invitations.rsvpStatus,
@@ -131,6 +137,65 @@ export class PgInvitationRepository
         actorKind: 'recruiter',
         actorId: o.recruiterId,
       });
+    });
+  }
+
+  /**
+   * Buat undangan + antrekan pesan undangan ke outbox dalam satu transaksi.
+   * `renderMessage` disediakan pemanggil supaya teks undangan tidak hidup di lapisan DB.
+   */
+  async invite(o: {
+    botId: string;
+    slotId: string;
+    phoneE164: string;
+    name?: string;
+    renderMessage: (slot: {
+      positionCode: string;
+      startsAt: Date;
+      location: string | null;
+    }) => string;
+  }) {
+    return this.db.transaction(async (tx) => {
+      const [slot] = await tx
+        .select({
+          positionCode: interviewSlots.positionCode,
+          startsAt: interviewSlots.startsAt,
+          location: interviewSlots.location,
+        })
+        .from(interviewSlots)
+        .where(eq(interviewSlots.id, o.slotId));
+      if (!slot) throw new Error(`slot ${o.slotId} tidak ditemukan`);
+
+      const [contact] = await tx
+        .insert(contacts)
+        .values({ phoneE164: o.phoneE164, name: o.name ?? null })
+        .onConflictDoUpdate({
+          target: contacts.phoneE164,
+          set: { name: sql`coalesce(excluded.name, ${contacts.name})` },
+        })
+        .returning({ id: contacts.id });
+
+      const [conv] = await tx
+        .insert(conversations)
+        .values({ botId: o.botId, contactId: contact!.id })
+        .onConflictDoUpdate({
+          target: [conversations.botId, conversations.contactId],
+          set: { state: 'open' },
+        })
+        .returning({ id: conversations.id });
+
+      const [inv] = await tx
+        .insert(invitations)
+        .values({ botId: o.botId, contactId: contact!.id, slotId: o.slotId })
+        .returning({ id: invitations.id });
+
+      await tx.insert(outbox).values({
+        conversationId: conv!.id,
+        kind: 'invitation',
+        body: o.renderMessage(slot),
+        idempotencyKey: `invite:${inv!.id}`,
+      });
+      return { invitationId: inv!.id };
     });
   }
 }

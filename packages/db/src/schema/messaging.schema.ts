@@ -1,13 +1,25 @@
-import { check, index, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import { createdAt, ddl, inList, tstz } from './_helpers';
 import {
   CONVERSATION_STATES,
   DELIVERY_STATUSES,
   DIRECTIONS,
   MESSAGE_TYPES,
+  OUTBOX_KINDS,
+  OUTBOX_STATUSES,
   SENDER_KINDS,
-} from './enums';
-import { bots, waAccounts } from './identity';
+} from '@recap/core';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { createdAt, ddl, inList, NIL_UUID, tstz } from './_helpers';
+import { bots, waAccounts } from './channels.schema';
 
 export const contacts = pgTable(
   'contacts',
@@ -71,5 +83,47 @@ export const messages = pgTable(
     check('messages_delivery_status_check', inList('delivery_status', DELIVERY_STATUSES)),
     index('messages_conv_ts').on(t.conversationId, t.ts.desc().nullsFirst()),
     index('messages_account_ts').on(t.waAccountId, t.ts.desc().nullsFirst()),
+  ],
+);
+
+/** Satu-satunya jalur pesan keluar (rate limit, jeda acak, idempoten). */
+export const outbox = pgTable(
+  'outbox',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id),
+    kind: text('kind').$type<(typeof OUTBOX_KINDS)[number]>().notNull(),
+    templateKey: text('template_key'),
+    body: text('body').notNull(),
+    status: text('status').$type<(typeof OUTBOX_STATUSES)[number]>().notNull().default('pending'),
+    notBefore: tstz('not_before').notNull().defaultNow(),
+    attempts: integer('attempts').notNull().default(0),
+    messageId: uuid('message_id').references(() => messages.id),
+    idempotencyKey: text('idempotency_key').unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('outbox_kind_check', inList('kind', OUTBOX_KINDS)),
+    check('outbox_status_check', inList('status', OUTBOX_STATUSES)),
+    index('outbox_ready').on(t.notBefore).where(ddl(`status = 'pending'`)),
+  ],
+);
+
+export const replyTemplates = pgTable(
+  'reply_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    key: text('key').notNull(), // 'lokasi', 'jam', ...
+    botId: uuid('bot_id').references(() => bots.id), // null = global
+    keywords: text('keywords').array().notNull().default(ddl(`'{}'`)),
+    body: text('body').notNull(), // boleh berisi {{slot.location}} dsb.
+  },
+  () => [
+    uniqueIndex('reply_templates_key_scope').on(
+      ddl('key'),
+      ddl(`coalesce(bot_id, '${NIL_UUID}'::uuid)`),
+    ),
   ],
 );

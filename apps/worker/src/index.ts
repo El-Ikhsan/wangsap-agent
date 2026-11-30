@@ -19,14 +19,14 @@ const log = createLogger('worker', env.LOG_LEVEL);
 const { db, close } = createDb(env.DATABASE_URL, { appName: 'worker' });
 const repos = createRepositories(db);
 
-const { chain, minConfidence } = await buildClassifier(env, repos.settings, log);
+const { chain, minConfidence } = await buildClassifier(env, repos.settings.settings, log);
 const attendance = new InboundService({
-  invitations: repos.invitations,
+  invitations: repos.attendance.invitations,
   classifier: chain,
   clock: systemClock,
   minConfidence,
 });
-const replies = new ReplyRouter(repos, repos.settings, log);
+const replies = new ReplyRouter(repos.messaging, repos.settings.settings, log);
 
 const boss = new PgBoss(env.DATABASE_URL);
 boss.on('error', (e) => log.error({ err: e }, 'pg-boss error'));
@@ -34,7 +34,12 @@ await boss.start();
 await boss.createQueue(CLASSIFY_QUEUE);
 await boss.createQueue(REMINDER_QUEUE);
 
-const classify = classifyMessageHandler({ messages: repos.messages, attendance, replies, log });
+const classify = classifyMessageHandler({
+  messages: repos.messaging.messages,
+  attendance,
+  replies,
+  log,
+});
 await boss.work<ClassifyJob>(CLASSIFY_QUEUE, async (jobs) => {
   for (const job of jobs) await classify(job.data);
 });
@@ -42,7 +47,7 @@ await boss.work<ClassifyJob>(CLASSIFY_QUEUE, async (jobs) => {
 // Pengingat H-1 setiap hari 07:00 WIB.
 await boss.schedule(REMINDER_QUEUE, '0 7 * * *', null, { tz: 'Asia/Jakarta' });
 await boss.work(REMINDER_QUEUE, async () => {
-  const queued = await repos.reminders.runH1();
+  const queued = await repos.attendance.reminders.runH1();
   log.info({ queued }, 'pengingat H-1 dijadwalkan');
 });
 

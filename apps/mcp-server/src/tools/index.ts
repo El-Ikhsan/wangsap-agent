@@ -1,6 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { hasScope, type Viewer } from '@recap/core';
-import type { Repositories } from '@recap/db';
+import { type AuditLog, hasScope, type Viewer } from '@recap/core';
 import type { ReadServices } from '@recap/services';
 import { z } from 'zod';
 
@@ -17,11 +16,11 @@ const json = (data: unknown) => ({
  */
 export function registerTools(
   server: McpServer,
-  deps: { read: ReadServices; recruiters: Repositories['recruiters']; viewer: Viewer },
+  deps: { read: ReadServices; audit: AuditLog; viewer: Viewer },
 ) {
-  const { read, recruiters, viewer } = deps;
+  const { read, viewer } = deps;
   const audit = (action: string, params: unknown) =>
-    recruiters.audit({ recruiterId: viewer.recruiterId, source: 'mcp', action, params });
+    deps.audit.audit({ recruiterId: viewer.recruiterId, source: 'mcp', action, params });
 
   if (hasScope(viewer, 'recap')) {
     server.registerTool(

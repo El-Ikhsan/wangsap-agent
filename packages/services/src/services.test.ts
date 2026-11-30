@@ -33,82 +33,99 @@ function fakeRepos(source: 'admin' | 'ui' = 'admin') {
   };
 
   const repos: ServiceRepos = {
-    recruiters: {
-      findViewerByEmail: async (email) => ({ 'a@x': recruiterA, 'adm@x': admin })[email] ?? null,
-      findCredentialsByEmail: async () => null,
-      setPasswordHash: async () => {},
-      audit: async (o) => {
-        audits.push(`${o.source}:${o.action}`);
+    access: {
+      recruiters: {
+        findViewerByEmail: async (email) => ({ 'a@x': recruiterA, 'adm@x': admin })[email] ?? null,
+        findCredentialsByEmail: async () => null,
+        setPasswordHash: async () => {},
       },
-    },
-    sessions: {
-      create: async () => {},
-      findValid: async () => null,
-      touch: async () => {},
-      revoke: async () => {},
-      revokeAllFor: async () => 0,
-      purgeExpired: async () => 0,
+      sessions: {
+        create: async () => {},
+        findValid: async () => null,
+        touch: async () => {},
+        revoke: async () => {},
+        revokeAllFor: async () => 0,
+        purgeExpired: async () => 0,
+      },
+      audit: {
+        audit: async (o) => {
+          audits.push(`${o.source}:${o.action}`);
+        },
+      },
     },
     channels: {
-      ownerOf: async (botId) => botOwner.get(botId) ?? null,
-      createBot: async (o) => {
-        writes.push(`createBot:${o.ownerId}`);
-        return { botId: 'bot-new', waAccountId: 'wa-new' };
+      channels: {
+        ownerOf: async (botId) => botOwner.get(botId) ?? null,
+        createBot: async (o) => {
+          writes.push(`createBot:${o.ownerId}`);
+          return { botId: 'bot-new', waAccountId: 'wa-new' };
+        },
+        moveToNumber: async (o) => {
+          writes.push(`move:${o.botId}:${o.actorId}`);
+          return { oldWaAccountId: 'wa-old', newWaAccountId: 'wa-new' };
+        },
       },
-      moveToNumber: async (o) => {
-        writes.push(`move:${o.botId}:${o.actorId}`);
-        return { oldWaAccountId: 'wa-old', newWaAccountId: 'wa-new' };
+      health: {
+        botHealth: async (ownerId) => {
+          scopes.health?.push(ownerId);
+          return [];
+        },
       },
     },
-    recruitment: {
-      createSlot: async (o) => {
-        writes.push(`slot:${o.createdBy}`);
-        return { id: 'slot-1' };
+    attendance: {
+      invitations: {
+        findActive: async () => null,
+        markNeedsReview: async () => {},
+        ownerOf: async (id) => {
+          const bot = invBot.get(id);
+          return bot ? (botOwner.get(bot) ?? null) : null;
+        },
+        getById: async (id) =>
+          invBot.has(id) ? { rsvpStatus: 'invited', attendanceStatus: null, startsAt: PAST } : null,
+        recordAttendance: async (o) => {
+          writes.push(`attendance:${o.invitationId}:${o.status}:${o.recruiterId}`);
+        },
+        applyRsvpChange: async (c) => {
+          writes.push(`rsvp:${c.invitationId}:${c.from}->${c.to}`);
+        },
+        invite: async (o) => {
+          writes.push(`invite:${o.botId}`);
+          return { invitationId: 'inv-new' };
+        },
       },
-      invite: async (o) => {
-        writes.push(`invite:${o.botId}`);
-        return { invitationId: 'inv-new' };
+      slots: {
+        createSlot: async (o) => {
+          writes.push(`slot:${o.createdBy}`);
+          return { id: 'slot-1' };
+        },
+        listSlots: async () => [],
       },
-      listSlots: async () => [],
-    },
-    invitations: {
-      ownerOf: async (id) => {
-        const bot = invBot.get(id);
-        return bot ? (botOwner.get(bot) ?? null) : null;
-      },
-      getById: async (id) =>
-        invBot.has(id) ? { rsvpStatus: 'invited', attendanceStatus: null, startsAt: PAST } : null,
-      recordAttendance: async (o) => {
-        writes.push(`attendance:${o.invitationId}:${o.status}:${o.recruiterId}`);
-      },
-      applyRsvpChange: async (c) => {
-        writes.push(`rsvp:${c.invitationId}:${c.from}->${c.to}`);
+      review: {
+        needsReview: async (ownerId) => {
+          scopes.review?.push(ownerId);
+          return [];
+        },
       },
     },
     settings: {
-      set: async (o) => {
-        writes.push(`setting:${o.key}=${JSON.stringify(o.value)}:${o.source}`);
+      settings: {
+        get: async (_k, fallback) => fallback,
+        set: async (o) => {
+          writes.push(`setting:${o.key}=${JSON.stringify(o.value)}:${o.source}`);
+        },
+        list: async () => [],
       },
-      list: async () => [],
     },
     recap: {
-      counts: async (_f, ownerId) => {
-        scopes.recap?.push(ownerId);
-        return [];
-      },
-      details: async (_f, ownerId) => {
-        scopes.recap?.push(ownerId);
-        return [detail];
-      },
-    },
-    ops: {
-      needsReview: async (ownerId) => {
-        scopes.review?.push(ownerId);
-        return [];
-      },
-      botHealth: async (ownerId) => {
-        scopes.health?.push(ownerId);
-        return [];
+      recap: {
+        counts: async (_f, ownerId) => {
+          scopes.recap?.push(ownerId);
+          return [];
+        },
+        details: async (_f, ownerId) => {
+          scopes.recap?.push(ownerId);
+          return [detail];
+        },
       },
     },
   };

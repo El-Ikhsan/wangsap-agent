@@ -17,7 +17,7 @@ const log = createLogger('mcp-server', env.LOG_LEVEL);
 const { db } = createDb(env.DATABASE_URL, { max: 5, appName: 'mcp-server' });
 const repos = createRepositories(db);
 const read = readServices(repos);
-const authenticate = createAuthenticator(repos.recruiters, env.MCP_DEV_TOKENS);
+const authenticate = createAuthenticator(repos.access.recruiters, env.MCP_DEV_TOKENS);
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -44,7 +44,7 @@ const http = createServer(async (req, res) => {
 
   try {
     const server = new McpServer({ name: 'recruiter-recap', version: '0.1.0' });
-    registerTools(server, { read, recruiters: repos.recruiters, viewer });
+    registerTools(server, { read, audit: repos.access.audit, viewer });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();

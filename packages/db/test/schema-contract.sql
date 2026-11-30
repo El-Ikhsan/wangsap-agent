@@ -97,7 +97,7 @@ select pg_temp.expect_fail('pengaturan global unik per key (bot_id null)',
 -- per-bot boleh berdampingan dengan global
 insert into app_settings (key, bot_id, value) select 'contract.key', v, '3' from _ids where k='bot';
 
--- Upsert dengan target ekspresi harus cocok dengan index (dipakai PgSettingsRepository.set)
+-- Upsert dengan target ekspresi harus cocok dengan index (dipakai SettingsRepository.set)
 insert into app_settings (key, bot_id, value) values ('contract.key', null, '9'::jsonb)
 on conflict (key, coalesce(bot_id, '00000000-0000-0000-0000-000000000000'::uuid))
 do update set value = excluded.value;

@@ -1,9 +1,9 @@
-import type { Viewer } from '@recap/core';
+import type { RecruiterCredentials, RecruiterStore, Viewer } from '@recap/core';
 import { eq } from 'drizzle-orm';
-import type { Db } from '../client';
-import { auditLog, recruiters } from '../schema';
+import type { Db } from '../../client';
+import { recruiters } from '../../schema';
 
-export class RecruiterRepository {
+export class RecruiterRepository implements RecruiterStore {
   constructor(private readonly db: Db) {}
 
   async findViewerByEmail(email: string): Promise<Viewer | null> {
@@ -15,12 +15,7 @@ export class RecruiterRepository {
   }
 
   /** Untuk login: viewer + hash password (null = belum diset). */
-  async findCredentialsByEmail(email: string): Promise<{
-    viewer: Viewer;
-    name: string;
-    email: string;
-    passwordHash: string | null;
-  } | null> {
+  async findCredentialsByEmail(email: string): Promise<RecruiterCredentials | null> {
     const [r] = await this.db
       .select({
         id: recruiters.id,
@@ -43,19 +38,5 @@ export class RecruiterRepository {
 
   async setPasswordHash(recruiterId: string, passwordHash: string) {
     await this.db.update(recruiters).set({ passwordHash }).where(eq(recruiters.id, recruiterId));
-  }
-
-  async audit(o: {
-    recruiterId: string | null;
-    source: 'mcp' | 'admin' | 'ui' | 'system';
-    action: string;
-    params?: unknown;
-  }) {
-    await this.db.insert(auditLog).values({
-      recruiterId: o.recruiterId,
-      source: o.source,
-      action: o.action,
-      params: (o.params ?? null) as object | null,
-    });
   }
 }

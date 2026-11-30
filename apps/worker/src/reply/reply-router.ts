@@ -1,13 +1,14 @@
 import type { Logger } from '@recap/config';
 import {
+  type ConversationStore,
   formatJakarta,
   matchTemplate,
   normalizeText,
+  type OutboxStore,
   renderTemplate,
   SETTINGS,
   type SettingsReader,
 } from '@recap/core';
-import type { Repositories } from '@recap/db';
 
 /**
  * Tier 1: template berbasis kata kunci, diisi data slot (jam, lokasi).
@@ -15,7 +16,10 @@ import type { Repositories } from '@recap/db';
  */
 export class ReplyRouter {
   constructor(
-    private readonly repos: Pick<Repositories, 'conversations' | 'outbox'>,
+    private readonly repos: {
+      conversations: ConversationStore;
+      outbox: Pick<OutboxStore, 'enqueue'>;
+    },
     private readonly settings: SettingsReader,
     private readonly log: Logger,
   ) {}

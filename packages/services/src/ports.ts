@@ -1,28 +1,29 @@
-import type { RecapStore } from '@recap/core';
-import type { Repositories } from '@recap/db';
+import type {
+  AuditLog,
+  ChannelHealthStore,
+  ChannelStore,
+  InvitationStore,
+  RecapStore,
+  RecruiterStore,
+  ReviewStore,
+  SessionStore,
+  SettingsStore,
+  SlotStore,
+} from '@recap/core';
 
 /**
- * Bagian repository yang dipakai services. Dibentuk dengan Pick supaya selalu sinkron
- * dengan @recap/db, dan supaya tes cukup memalsukan method yang benar-benar dipakai.
+ * Port yang dipakai services, dikelompokkan per modul (sama seperti createRepositories).
+ * Semua tipe dari @recap/core — services tidak bergantung pada tipe @recap/db.
  */
 export interface ServiceRepos {
-  recruiters: Pick<
-    Repositories['recruiters'],
-    'findViewerByEmail' | 'findCredentialsByEmail' | 'setPasswordHash' | 'audit'
-  >;
-  sessions: Pick<
-    Repositories['sessions'],
-    'create' | 'findValid' | 'touch' | 'revoke' | 'revokeAllFor' | 'purgeExpired'
-  >;
-  channels: Pick<Repositories['channels'], 'createBot' | 'moveToNumber' | 'ownerOf'>;
-  recruitment: Pick<Repositories['recruitment'], 'createSlot' | 'invite' | 'listSlots'>;
-  invitations: Pick<
-    Repositories['invitations'],
-    'getById' | 'ownerOf' | 'recordAttendance' | 'applyRsvpChange'
-  >;
-  settings: Pick<Repositories['settings'], 'set' | 'list'>;
-  recap: RecapStore;
-  ops: Pick<Repositories['ops'], 'needsReview' | 'botHealth'>;
+  access: { recruiters: RecruiterStore; sessions: SessionStore; audit: AuditLog };
+  channels: {
+    channels: Pick<ChannelStore, 'createBot' | 'moveToNumber' | 'ownerOf'>;
+    health: ChannelHealthStore;
+  };
+  attendance: { invitations: InvitationStore; slots: SlotStore; review: ReviewStore };
+  recap: { recap: RecapStore };
+  settings: { settings: SettingsStore };
 }
 
 /** Asal aksi untuk audit_log: CLI operator = 'admin', Admin UI/API = 'ui'. */

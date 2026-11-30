@@ -1,6 +1,5 @@
 import type { Logger } from '@recap/config';
-import type { ChannelHandlers, ChannelProvider, InboundEvent } from '@recap/core';
-import type { Repositories } from '@recap/db';
+import type { ChannelHandlers, ChannelProvider, InboundEvent, WaAuthStore } from '@recap/core';
 import makeWASocket, { DisconnectReason, type WAMessage, type WASocket } from 'baileys';
 import { usePgAuthState } from './pg-auth-state';
 
@@ -14,7 +13,7 @@ export class BaileysProvider implements ChannelProvider {
   private stopping = new Set<string>();
 
   constructor(
-    private readonly authStore: Repositories['waAuth'],
+    private readonly authStore: WaAuthStore,
     private readonly encKey: Buffer,
     private readonly log: Logger,
   ) {}

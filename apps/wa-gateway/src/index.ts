@@ -20,11 +20,19 @@ const repos = createRepositories(db);
 const boss = new PgBoss(env.DATABASE_URL);
 await boss.start();
 
-const provider = new BaileysProvider(repos.waAuth, Buffer.from(env.WA_AUTH_ENC_KEY, 'base64'), log);
-const inbound = new InboundHandler(repos, boss, log);
-const outbox = new OutboxSender(repos.outbox, provider, log);
+const provider = new BaileysProvider(
+  repos.channels.waAuth,
+  Buffer.from(env.WA_AUTH_ENC_KEY, 'base64'),
+  log,
+);
+const inbound = new InboundHandler(
+  { messages: repos.messaging.messages, channels: repos.channels.channels },
+  boss,
+  log,
+);
+const outbox = new OutboxSender(repos.messaging.outbox, provider, log);
 
-const accounts = await repos.channels.listLiveAccounts();
+const accounts = await repos.channels.channels.listLiveAccounts();
 for (const acc of accounts) {
   await provider.start(acc.id, inbound.handlers());
   log.info({ waAccountId: acc.id }, 'channel dimulai');

@@ -1,15 +1,15 @@
-import type { SettingsReader } from '@recap/core';
+import type { SettingRow, SettingsStore } from '@recap/core';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
-import type { Db } from '../client';
-import { appSettings, auditLog } from '../schema';
-import { NIL_UUID } from '../schema/_helpers';
+import type { Db } from '../../client';
+import { appSettings, auditLog } from '../../schema';
+import { NIL_UUID } from '../../schema/_helpers';
 
 /**
  * Pengaturan per-bot menimpa pengaturan global.
  * Cache singkat (default 10 detik) supaya saklar dari UI/CLI terasa langsung
  * tanpa membebani DB di setiap pesan.
  */
-export class PgSettingsRepository implements SettingsReader {
+export class SettingsRepository implements SettingsStore {
   private cache = new Map<string, { value: unknown; at: number }>();
 
   constructor(
@@ -64,7 +64,7 @@ export class PgSettingsRepository implements SettingsReader {
   }
 
   /** Semua pengaturan (global + per bot) untuk halaman admin. */
-  async list() {
+  async list(): Promise<SettingRow[]> {
     return this.db
       .select({
         key: appSettings.key,

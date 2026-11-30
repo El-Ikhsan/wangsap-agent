@@ -37,7 +37,7 @@ jobs:
           test -z "$(git status --porcelain -- packages/db/migrations)"
 
       - name: Migrasi database
-        run: bunx tsx packages/db/src/cli/migrate.ts
+        run: bunx tsx packages/db/src/bin/migrate.ts
 
       - name: Uji kontrak skema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/test/schema-contract.sql

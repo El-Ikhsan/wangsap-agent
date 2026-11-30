@@ -1,6 +1,5 @@
 import type { Logger } from '@recap/config';
-import type { ChannelProvider } from '@recap/core';
-import type { ClaimedOutbox, Repositories } from '@recap/db';
+import type { ChannelProvider, ClaimedOutbox, OutboxStore } from '@recap/core';
 
 const POLL_MS = 2_000;
 const MAX_ATTEMPTS = 5;
@@ -14,7 +13,7 @@ export class OutboxSender {
   private busy = false;
 
   constructor(
-    private readonly outbox: Repositories['outbox'],
+    private readonly outbox: OutboxStore,
     private readonly channel: ChannelProvider,
     private readonly log: Logger,
   ) {}

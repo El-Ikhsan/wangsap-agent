@@ -1,14 +1,7 @@
+import type { ClaimedOutbox, OutboxEntry, OutboxStore } from '@recap/core';
 import { eq, sql } from 'drizzle-orm';
-import { type Db, rowsOf } from '../client';
-import { messages, type OutboxKind, outbox } from '../schema';
-
-export interface ClaimedOutbox {
-  id: string;
-  body: string;
-  conversation_id: string;
-  wa_account_id: string;
-  to_jid: string;
-}
+import { type Db, rowsOf } from '../../client';
+import { messages, outbox } from '../../schema';
 
 /**
  * Maksimal satu pesan siap per channel aktif per siklus; aman paralel (SKIP LOCKED).
@@ -39,17 +32,10 @@ export const CLAIM_SQL = `
                  then substr(c.phone_e164, 2) || '@s.whatsapp.net'
                  else c.wa_lid end as to_jid`;
 
-export class OutboxRepository {
+export class OutboxRepository implements OutboxStore {
   constructor(private readonly db: Db) {}
 
-  async enqueue(o: {
-    conversationId: string;
-    kind: OutboxKind;
-    body: string;
-    templateKey?: string;
-    idempotencyKey?: string;
-    notBefore?: Date;
-  }) {
+  async enqueue(o: OutboxEntry): Promise<void> {
     await this.db
       .insert(outbox)
       .values({

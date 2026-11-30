@@ -1,8 +1,9 @@
+import type { ConversationStore, ReplyTemplate, UpcomingSlot } from '@recap/core';
 import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import type { Db } from '../client';
-import { conversations, interviewSlots, invitations, messages, replyTemplates } from '../schema';
+import type { Db } from '../../client';
+import { conversations, interviewSlots, invitations, messages, replyTemplates } from '../../schema';
 
-export class ConversationRepository {
+export class ConversationRepository implements ConversationStore {
   constructor(private readonly db: Db) {}
 
   async escalate(conversationId: string, reason: string) {
@@ -13,7 +14,7 @@ export class ConversationRepository {
   }
 
   /** True jika recruiter membalas manual dari HP dalam N menit terakhir. */
-  async hasRecentHumanReply(conversationId: string, minutes: number) {
+  async hasRecentHumanReply(conversationId: string, minutes: number): Promise<boolean> {
     const [row] = await this.db
       .select({ id: messages.id })
       .from(messages)
@@ -29,7 +30,7 @@ export class ConversationRepository {
   }
 
   /** Jadwal terdekat yang belum lewat untuk percakapan ini (data untuk template jawaban). */
-  async upcomingSlot(conversationId: string) {
+  async upcomingSlot(conversationId: string): Promise<UpcomingSlot | null> {
     const [row] = await this.db
       .select({
         startsAt: interviewSlots.startsAt,
@@ -52,7 +53,7 @@ export class ConversationRepository {
   }
 
   /** Template khusus bot didahulukan dari template global. */
-  templatesFor(botId: string) {
+  async templatesFor(botId: string): Promise<ReplyTemplate[]> {
     return this.db
       .select({
         key: replyTemplates.key,

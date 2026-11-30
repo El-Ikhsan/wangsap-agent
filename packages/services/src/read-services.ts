@@ -15,9 +15,9 @@ import { RecapService } from './recap/recap.service';
  * bukan dari parameter client — filter bot_id milik orang lain hanya menghasilkan data kosong.
  */
 export function readServices(
-  repos: Pick<ServiceRepos, 'recap' | 'ops' | 'recruitment' | 'settings'>,
+  repos: Pick<ServiceRepos, 'recap' | 'attendance' | 'channels' | 'settings'>,
 ) {
-  const recap = new RecapService(repos.recap);
+  const recap = new RecapService(repos.recap.recap);
 
   return {
     recapCounts: async (viewer: Viewer, filter: RecapFilter) => recap.counts(viewer, filter),
@@ -25,19 +25,20 @@ export function readServices(
     recapDetails: async (viewer: Viewer, filter: RecapFilter) => recap.details(viewer, filter),
 
     listNeedsReview: async (viewer: Viewer, limit: number) =>
-      repos.ops.needsReview(ownerScope(viewer, 'review'), limit),
+      repos.attendance.review.needsReview(ownerScope(viewer, 'review'), limit),
 
-    botHealth: async (viewer: Viewer) => repos.ops.botHealth(ownerScope(viewer, 'health')),
+    botHealth: async (viewer: Viewer) =>
+      repos.channels.health.botHealth(ownerScope(viewer, 'health')),
 
     /** Slot interview (belum terikat bot) — untuk yang berhak mengundang. */
     async listSlots(viewer: Viewer, range: { dateFrom: string; dateTo: string }) {
       if (!hasScope(viewer, 'invite')) throw new PermissionDeniedError('invite');
-      return repos.recruitment.listSlots(range);
+      return repos.attendance.slots.listSlots(range);
     },
 
     async listSettings(viewer: Viewer) {
       assertCan(viewer, 'settings:manage');
-      return repos.settings.list();
+      return repos.settings.settings.list();
     },
 
     /** Ekspor rekap detail sebagai CSV (butuh `export:all`). Nomor tetap dalam bentuk tersamar. */

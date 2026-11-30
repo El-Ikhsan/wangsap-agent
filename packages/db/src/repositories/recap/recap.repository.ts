@@ -6,11 +6,11 @@ import {
   type RecapStore,
 } from '@recap/core';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
-import type { Db } from '../client';
-import { vRecap } from '../schema';
+import type { Db } from '../../client';
+import { vRecap } from '../../schema';
 
 /** Membaca view v_recap (tanggal interview sudah dalam zona Asia/Jakarta). */
-export class PgRecapReader implements RecapStore {
+export class RecapRepository implements RecapStore {
   constructor(private readonly db: Db) {}
 
   private where(f: RecapFilter, ownerId: string | null) {

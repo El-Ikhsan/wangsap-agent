@@ -41,13 +41,13 @@ function validateSetting(key: string, value: unknown) {
  * Setiap aksi tulis tercatat di audit_log dengan `source` adapter ('admin' = CLI, 'ui' = API).
  */
 export function adminCommands(
-  repos: Pick<ServiceRepos, 'recruiters' | 'channels' | 'recruitment' | 'invitations' | 'settings'>,
+  repos: Pick<ServiceRepos, 'access' | 'channels' | 'attendance' | 'settings'>,
   opts: { clock?: Clock; source?: AuditSource } = {},
 ) {
   const clock = opts.clock ?? systemClock;
   const source = opts.source ?? 'admin';
   const audit = (viewer: Viewer, action: string, params: Record<string, unknown>) =>
-    repos.recruiters.audit({ recruiterId: viewer.recruiterId, source, action, params });
+    repos.access.audit.audit({ recruiterId: viewer.recruiterId, source, action, params });
 
   const phoneOrThrow = (raw: string) => {
     const p = normalizePhone(raw);
@@ -56,14 +56,14 @@ export function adminCommands(
   };
   /** Pemilik bot dari undangan; keputusan boleh/tidak tetap di core. */
   const invitationOwner = async (invitationId: string) => {
-    const ownerId = await repos.invitations.ownerOf(invitationId);
+    const ownerId = await repos.attendance.invitations.ownerOf(invitationId);
     if (!ownerId) throw new NotFoundError('undangan tidak ditemukan');
     return ownerId;
   };
 
   /** Cari viewer dari email — dipakai adapter yang mengidentifikasi user lewat email (CLI). */
   const viewerByEmail = async (email: string): Promise<Viewer> => {
-    const v = await repos.recruiters.findViewerByEmail(email);
+    const v = await repos.access.recruiters.findViewerByEmail(email);
     if (!v) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
     return v;
   };
@@ -75,7 +75,7 @@ export function adminCommands(
   ) => {
     assertCan(viewer, 'settings:manage');
     validateSetting(o.key, o.value);
-    await repos.settings.set({
+    await repos.settings.settings.set({
       key: o.key,
       value: o.value,
       actorId: viewer.recruiterId,
@@ -93,7 +93,7 @@ export function adminCommands(
      */
     async createBot(o: { name: string; ownerEmail: string; phone: string }) {
       const owner = await viewerByEmail(o.ownerEmail);
-      return repos.channels.createBot({
+      return repos.channels.channels.createBot({
         name: o.name,
         ownerId: owner.recruiterId,
         phoneE164: phoneOrThrow(o.phone),
@@ -105,7 +105,7 @@ export function adminCommands(
       o: { botId: string; phone: string; reason: 'banned' | 'retired' },
     ) {
       assertCan(viewer, 'channel:manage');
-      return repos.channels.moveToNumber({
+      return repos.channels.channels.moveToNumber({
         botId: o.botId,
         phoneE164: phoneOrThrow(o.phone),
         reason: o.reason,
@@ -120,7 +120,7 @@ export function adminCommands(
       const startsAt = new Date(o.at);
       if (Number.isNaN(startsAt.getTime()))
         throw new ValidationError('format --at tidak valid (ISO dengan zona, mis. +07:00)');
-      const slot = await repos.recruitment.createSlot({
+      const slot = await repos.attendance.slots.createSlot({
         positionCode: o.position,
         startsAt,
         location: o.location ?? null,
@@ -134,11 +134,11 @@ export function adminCommands(
       viewer: Viewer,
       o: { botId: string; slotId: string; phone: string; name?: string },
     ) {
-      const ownerId = await repos.channels.ownerOf(o.botId);
+      const ownerId = await repos.channels.channels.ownerOf(o.botId);
       if (!ownerId) throw new NotFoundError(`bot ${o.botId} tidak ditemukan`);
       assertCanActOn(viewer, 'invite', ownerId);
       const phoneE164 = phoneOrThrow(o.phone);
-      const res = await repos.recruitment.invite({
+      const res = await repos.attendance.invitations.invite({
         botId: o.botId,
         slotId: o.slotId,
         phoneE164,
@@ -160,12 +160,12 @@ export function adminCommands(
       o: { invitationId: string; status: 'attended' | 'no_show' },
     ) {
       assertCanActOn(viewer, 'attendance', await invitationOwner(o.invitationId));
-      const inv = await repos.invitations.getById(o.invitationId);
+      const inv = await repos.attendance.invitations.getById(o.invitationId);
       if (!inv) throw new NotFoundError('undangan tidak ditemukan');
       if (!canRecordAttendance(inv.startsAt, clock.now())) {
         throw new ValidationError('kehadiran baru bisa diisi saat/sesudah jadwal');
       }
-      await repos.invitations.recordAttendance({
+      await repos.attendance.invitations.recordAttendance({
         invitationId: o.invitationId,
         status: o.status,
         previous: inv.attendanceStatus,
@@ -178,7 +178,7 @@ export function adminCommands(
     async setRsvp(viewer: Viewer, o: { invitationId: string; to: RsvpStatus; reason?: string }) {
       // Override RSVP = keputusan review (needs_review) → izin review.
       assertCanActOn(viewer, 'review', await invitationOwner(o.invitationId));
-      const inv = await repos.invitations.getById(o.invitationId);
+      const inv = await repos.attendance.invitations.getById(o.invitationId);
       if (!inv) throw new NotFoundError('undangan tidak ditemukan');
       const recruiterActor = {
         kind: 'recruiter' as const,
@@ -187,7 +187,7 @@ export function adminCommands(
       };
       const d = decideRsvpTransition(inv.rsvpStatus, o.to, recruiterActor, 0);
       if (!d.ok) throw new ValidationError(`transisi ditolak: ${d.reason}`);
-      await repos.invitations.applyRsvpChange({
+      await repos.attendance.invitations.applyRsvpChange({
         invitationId: o.invitationId,
         from: d.from,
         to: d.to,

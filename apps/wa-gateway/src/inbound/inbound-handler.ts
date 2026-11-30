@@ -1,6 +1,11 @@
 import type { Logger } from '@recap/config';
-import { type ChannelHandlers, type InboundEvent, phoneFromJid } from '@recap/core';
-import type { Repositories } from '@recap/db';
+import {
+  type ChannelHandlers,
+  type ChannelStore,
+  type InboundEvent,
+  type MessageStore,
+  phoneFromJid,
+} from '@recap/core';
 import type { PgBoss } from 'pg-boss';
 import qrcode from 'qrcode-terminal';
 
@@ -9,7 +14,10 @@ export const CLASSIFY_QUEUE = 'classify-message';
 /** Menerjemahkan event channel → repository, lalu menjadwalkan klasifikasi di worker. */
 export class InboundHandler {
   constructor(
-    private readonly repos: Pick<Repositories, 'messages' | 'channels'>,
+    private readonly repos: {
+      messages: MessageStore;
+      channels: Pick<ChannelStore, 'recordConnection'>;
+    },
     private readonly boss: PgBoss,
     private readonly log: Logger,
   ) {}

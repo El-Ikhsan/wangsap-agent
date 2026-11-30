@@ -1,18 +1,10 @@
-import type { Viewer } from '@recap/core';
+import type { SessionRecord, SessionStore } from '@recap/core';
 import { and, eq, gt, lte } from 'drizzle-orm';
-import type { Db } from '../client';
-import { recruiters, sessions } from '../schema';
-
-export interface SessionRecord {
-  viewer: Viewer;
-  name: string;
-  email: string;
-  expiresAt: Date;
-  lastSeenAt: Date;
-}
+import type { Db } from '../../client';
+import { recruiters, sessions } from '../../schema';
 
 /** Sesi Admin UI. `idHash` = SHA-256 token (token mentah tidak pernah sampai ke DB). */
-export class SessionRepository {
+export class SessionRepository implements SessionStore {
   constructor(private readonly db: Db) {}
 
   async create(o: { idHash: string; recruiterId: string; expiresAt: Date; userAgent?: string }) {

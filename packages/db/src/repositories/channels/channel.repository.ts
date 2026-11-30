@@ -1,13 +1,14 @@
+import type { ChannelStore, LiveAccount } from '@recap/core';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Db } from '../client';
-import { auditLog, bots, waAccounts, waAuthState } from '../schema';
+import type { Db } from '../../client';
+import { auditLog, bots, waAccounts } from '../../schema';
 
 const LIVE = ['active', 'pending_qr'] as const;
 
-export class ChannelRepository {
+export class ChannelRepository implements ChannelStore {
   constructor(private readonly db: Db) {}
 
-  listLiveAccounts() {
+  async listLiveAccounts(): Promise<LiveAccount[]> {
     return this.db
       .select({ id: waAccounts.id, botId: waAccounts.botId, phoneE164: waAccounts.phoneE164 })
       .from(waAccounts)
@@ -88,34 +89,5 @@ export class ChannelRepository {
       });
       return { oldWaAccountId: closed[0]!.id, newWaAccountId: acc!.id };
     });
-  }
-}
-
-/** Penyimpanan auth state Baileys (nilai sudah terenkripsi oleh pemanggil). */
-export class WaAuthRepository {
-  constructor(private readonly db: Db) {}
-
-  async get(waAccountId: string, key: string): Promise<Buffer | null> {
-    const [row] = await this.db
-      .select({ v: waAuthState.valueEnc })
-      .from(waAuthState)
-      .where(and(eq(waAuthState.waAccountId, waAccountId), eq(waAuthState.key, key)));
-    return row?.v ?? null;
-  }
-
-  async put(waAccountId: string, key: string, valueEnc: Buffer) {
-    await this.db
-      .insert(waAuthState)
-      .values({ waAccountId, key, valueEnc, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: [waAuthState.waAccountId, waAuthState.key],
-        set: { valueEnc, updatedAt: new Date() },
-      });
-  }
-
-  async delete(waAccountId: string, key: string) {
-    await this.db
-      .delete(waAuthState)
-      .where(and(eq(waAuthState.waAccountId, waAccountId), eq(waAuthState.key, key)));
   }
 }

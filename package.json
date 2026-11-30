@@ -15,7 +15,7 @@
     "infra:up": "docker compose up -d postgres",
     "infra:down": "docker compose down",
     "db:generate": "bun run --filter @recap/db generate",
-    "db:migrate": "tsx --env-file=.env packages/db/src/cli/migrate.ts",
+    "db:migrate": "tsx --env-file=.env packages/db/src/bin/migrate.ts",
     "db:studio": "bun run --filter @recap/db studio",
     "db:test": "bash scripts/db-test.sh",
     "db:seed": "bun run admin seed:dev",

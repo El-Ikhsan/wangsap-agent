@@ -1,12 +1,11 @@
-import type { Viewer } from '@recap/core';
-import type { Repositories } from '@recap/db';
+import type { RecruiterStore, Viewer } from '@recap/core';
 
 /**
  * Dev: token statis "token:email" dari MCP_DEV_TOKENS.
  * Production: ganti dengan OAuth/SSO perusahaan — kontraknya tetap (token → Viewer).
  */
 export function createAuthenticator(
-  recruiters: Repositories['recruiters'],
+  recruiters: Pick<RecruiterStore, 'findViewerByEmail'>,
   devTokens: string | undefined,
 ) {
   const map = new Map(

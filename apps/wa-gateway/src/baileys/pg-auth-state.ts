@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import type { Repositories } from '@recap/db';
+import type { WaAuthStore } from '@recap/core';
 import {
   type AuthenticationState,
   BufferJSON,
@@ -13,11 +13,7 @@ import {
  * pengganti useMultiFileAuthState yang tidak disarankan untuk production.
  * Ikut ter-backup bersama database.
  */
-export async function usePgAuthState(
-  store: Repositories['waAuth'],
-  waAccountId: string,
-  key: Buffer,
-) {
+export async function usePgAuthState(store: WaAuthStore, waAccountId: string, key: Buffer) {
   const encrypt = (plain: string) => {
     const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', key, iv);

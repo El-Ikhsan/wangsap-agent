@@ -1,5 +1,6 @@
+import type { ReminderStore } from '@recap/core';
 import { sql } from 'drizzle-orm';
-import { type Db, rowsOf } from '../client';
+import { type Db, rowsOf } from '../../client';
 
 /**
  * Untuk interview besok (WIB):
@@ -39,7 +40,7 @@ export const H1_REMINDER_SQL = `
   )
   select count(*)::int as count from queued`;
 
-export class RemindersRepository {
+export class ReminderRepository implements ReminderStore {
   constructor(private readonly db: Db) {}
 
   async runH1(): Promise<number> {
