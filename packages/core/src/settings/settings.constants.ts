@@ -7,7 +7,3 @@ export const SETTINGS = {
   /** Tahan auto-reply jika recruiter membalas manual dalam N menit terakhir. */
   humanHoldMinutes: { key: 'reply.human_hold_minutes', fallback: 30 },
 } as const;
-
-export interface SettingsReader {
-  get<T>(key: string, fallback: T, botId?: string): Promise<T>;
-}

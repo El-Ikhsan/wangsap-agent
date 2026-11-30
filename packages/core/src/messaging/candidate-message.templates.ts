@@ -1,15 +1,5 @@
 /** Teks pesan ke kandidat ada di core (bukan di DB/app) supaya konsisten dan mudah dites. */
-
-export function formatJakarta(d: Date): string {
-  return `${new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d)} WIB`;
-}
+import { formatJakarta } from '../shared';
 
 export function invitationMessage(o: {
   name?: string | undefined;

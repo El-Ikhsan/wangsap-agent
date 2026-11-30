@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ChainClassifier } from '../classification/chain-classifier';
-import { RuleClassifier } from '../classification/rule-classifier';
-import { AttendanceService } from './attendance.service';
-import type { Invitation, InvitationRepository, RsvpChange } from './ports';
+import {
+  ChainClassifier,
+  type Invitation,
+  type InvitationStore,
+  type RsvpChange,
+  RuleClassifier,
+} from '@recap/core';
+import { InboundService } from './inbound.service';
 
 function setup(status: Invitation['rsvpStatus'] = 'invited') {
   const inv: Invitation = {
@@ -20,12 +24,12 @@ function setup(status: Invitation['rsvpStatus'] = 'invited') {
   };
   const changes: RsvpChange[] = [];
   const reviews: string[] = [];
-  const repo: InvitationRepository = {
+  const repo: Pick<InvitationStore, 'findActive' | 'applyRsvpChange' | 'markNeedsReview'> = {
     findActive: async () => inv,
     applyRsvpChange: async (c) => void changes.push(c),
     markNeedsReview: async (_id, _m, note) => void reviews.push(note),
   };
-  const service = new AttendanceService({
+  const service = new InboundService({
     invitations: repo,
     classifier: new ChainClassifier([{ classifier: new RuleClassifier(), minConfidence: 0.9 }]),
     clock: { now: () => new Date('2026-11-30T02:00:00Z') },
@@ -35,7 +39,7 @@ function setup(status: Invitation['rsvpStatus'] = 'invited') {
   return { service, changes, reviews, msg };
 }
 
-describe('AttendanceService.handleInbound', () => {
+describe('InboundService.handleInbound', () => {
   it('"siap kak" → confirmed', async () => {
     const { service, changes, msg } = setup();
     const out = await service.handleInbound(msg('siap kak'));

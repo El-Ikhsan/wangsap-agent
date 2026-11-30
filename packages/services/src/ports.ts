@@ -1,4 +1,4 @@
-import type { RecapReader } from '@recap/core';
+import type { RecapStore } from '@recap/core';
 import type { Repositories } from '@recap/db';
 
 /**
@@ -21,7 +21,7 @@ export interface ServiceRepos {
     'getById' | 'ownerOf' | 'recordAttendance' | 'applyRsvpChange'
   >;
   settings: Pick<Repositories['settings'], 'set' | 'list'>;
-  recap: RecapReader;
+  recap: RecapStore;
   ops: Pick<Repositories['ops'], 'needsReview' | 'botHealth'>;
 }
 

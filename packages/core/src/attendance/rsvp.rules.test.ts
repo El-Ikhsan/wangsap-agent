@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { canRecordAttendance, decideRsvpTransition } from './rsvp-state-machine';
+import { canRecordAttendance, decideRsvpTransition } from './rsvp.rules';
 
 it('kehadiran hanya bisa dicatat saat/sesudah jadwal', () => {
   const at = new Date('2026-12-01T02:00:00Z');

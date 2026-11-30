@@ -5,6 +5,7 @@ import type { AuditSource, ServiceRepos } from './ports';
 import { type ReadServices, readServices } from './read-services';
 
 export { type AdminCommands, adminCommands } from './admin-commands';
+export * from './attendance/inbound.service';
 export {
   type AuthenticatedSession,
   type AuthService,
@@ -23,6 +24,7 @@ export {
   readServices,
   recapDetailsToCsv,
 } from './read-services';
+export { RecapService } from './recap/recap.service';
 
 export type Services = { commands: AdminCommands; read: ReadServices; auth: AuthService };
 

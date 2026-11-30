@@ -1,6 +1,6 @@
 import type { Logger } from '@recap/config';
-import type { AttendanceService } from '@recap/core';
 import type { Repositories } from '@recap/db';
+import type { InboundService } from '@recap/services';
 import type { ReplyRouter } from '../reply/reply-router';
 
 export interface ClassifyJob {
@@ -11,7 +11,7 @@ export interface ClassifyJob {
 
 export function classifyMessageHandler(deps: {
   messages: Repositories['messages'];
-  attendance: AttendanceService;
+  attendance: InboundService;
   replies: ReplyRouter;
   log: Logger;
 }) {

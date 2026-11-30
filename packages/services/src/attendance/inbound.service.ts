@@ -1,8 +1,11 @@
-import type { ChainClassifier } from '../classification/chain-classifier';
-import { intentToRsvp } from '../classification/classifier';
-import type { Clock, Uuid } from '../shared/types';
-import type { InvitationRepository } from './ports';
-import { decideRsvpTransition } from './rsvp-state-machine';
+import {
+  type ChainClassifier,
+  type Clock,
+  decideRsvpTransition,
+  type InvitationStore,
+  intentToRsvp,
+  type Uuid,
+} from '@recap/core';
 
 export interface InboundMessage {
   messageId: Uuid;
@@ -18,8 +21,8 @@ export type InboundOutcome =
   | { kind: 'needs_review'; invitationId: Uuid; reason: string }
   | { kind: 'route_to_reply'; invitationId: Uuid };
 
-export interface AttendanceServiceDeps {
-  invitations: InvitationRepository;
+export interface InboundServiceDeps {
+  invitations: Pick<InvitationStore, 'findActive' | 'applyRsvpChange' | 'markNeedsReview'>;
   classifier: ChainClassifier;
   clock: Clock;
   /** Ambang keyakinan untuk mengubah status otomatis (dari app_settings). */
@@ -30,8 +33,8 @@ export interface AttendanceServiceDeps {
  * Use case utama: pesan masuk → klasifikasi → transisi status → (opsional) balasan.
  * Dipanggil oleh worker; tidak bergantung pada WhatsApp, MCP, atau DB.
  */
-export class AttendanceService {
-  constructor(private readonly deps: AttendanceServiceDeps) {}
+export class InboundService {
+  constructor(private readonly deps: InboundServiceDeps) {}
 
   async handleInbound(msg: InboundMessage): Promise<InboundOutcome> {
     const { invitations, classifier, clock } = this.deps;

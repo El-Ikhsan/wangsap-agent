@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { RecapService } from '../recap/recap.service';
+import type { Role, Viewer } from './access.types';
 import {
   assertCan,
   assertCanActOn,
@@ -12,8 +12,7 @@ import {
   type Permission,
   PermissionDeniedError,
   type ScopedResource,
-} from './permissions';
-import type { Role, Viewer } from './types';
+} from './permissions.rules';
 
 const ALL_PERMISSIONS: Permission[] = [
   'recap:own',
@@ -91,22 +90,6 @@ describe('ownerScope', () => {
       assert.throws(() => ownerScope(supervisor, r), PermissionDeniedError);
       assert.equal(hasScope(supervisor, r), false);
     }
-  });
-
-  it('RecapService meneruskan scope dari viewer', async () => {
-    const seen: (string | null)[] = [];
-    const svc = new RecapService({
-      counts: async (_f, ownerId) => {
-        seen.push(ownerId);
-        return [];
-      },
-      details: async () => [],
-    });
-    const f = { dateFrom: '2026-12-01', dateTo: '2026-12-01', botId: 'bot-milik-r2' };
-    await svc.counts(recruiter, f);
-    await svc.counts(admin, f);
-    await svc.counts(supervisor, f);
-    assert.deepEqual(seen, ['r1', null, null]);
   });
 });
 

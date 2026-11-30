@@ -1,5 +1,3 @@
-import type { RsvpStatus } from '../attendance/rsvp-state-machine';
-
 export const INTENTS = ['confirm', 'decline', 'reschedule', 'question', 'other'] as const;
 export type Intent = (typeof INTENTS)[number];
 
@@ -26,23 +24,4 @@ export interface ClassificationResult {
   /** Versi model/prompt untuk audit. */
   model?: string;
   promptVersion?: string;
-}
-
-/** Port: semua klasifier (aturan, ML ringan, LLM) mengikuti kontrak ini. */
-export interface IntentClassifier {
-  readonly name: string;
-  classify(input: ClassificationInput): Promise<ClassificationResult>;
-}
-
-export function intentToRsvp(intent: Intent): RsvpStatus | null {
-  switch (intent) {
-    case 'confirm':
-      return 'confirmed';
-    case 'decline':
-      return 'declined';
-    case 'reschedule':
-      return 'reschedule_requested';
-    default:
-      return null;
-  }
 }

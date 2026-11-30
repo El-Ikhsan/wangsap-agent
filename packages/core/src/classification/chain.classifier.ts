@@ -1,4 +1,5 @@
-import type { ClassificationInput, ClassificationResult, IntentClassifier } from './classifier';
+import type { ClassificationInput, ClassificationResult } from './classification.types';
+import type { IntentClassifier } from './classifier.port';
 
 export interface ChainStep {
   classifier: IntentClassifier;

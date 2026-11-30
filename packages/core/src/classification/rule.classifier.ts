@@ -1,4 +1,6 @@
-import type { ClassificationInput, ClassificationResult, IntentClassifier } from './classifier';
+import { normalizeText } from '../shared';
+import type { ClassificationInput, ClassificationResult } from './classification.types';
+import type { IntentClassifier } from './classifier.port';
 
 const DECLINE = [
   /\b(tidak|tdk|gak|ga|g|nggak|ngga|enggak|engga|gk)\s+(bisa|bs|dapat|dpt|hadir|datang|dtg|jadi)\b/,
@@ -17,15 +19,6 @@ const STRONG_CONFIRM =
   /\b(siap|hadir|insya ?allah|insha ?allah|in ?sya ?allah|otw|konfirmasi|confirm|saya akan datang)\b/;
 /** Konfirmasi lemah: hanya dihitung bila tidak ada pertanyaan. */
 const WEAK_CONFIRM = /\b(bisa|oke|ok|okey|okay|oce|baik|iya|ya|y|sip|siip|datang|noted|mantap)\b/;
-
-export function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/(.)\1{2,}/g, '$1') // "siaaap" → "siap"
-    .replace(/[^\p{L}\p{N}?\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 /**
  * Klasifier berbasis aturan: gratis, deterministik, tanpa ML.

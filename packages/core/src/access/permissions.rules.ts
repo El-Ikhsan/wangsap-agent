@@ -1,4 +1,5 @@
-import type { Role, Uuid, Viewer } from './types';
+import type { Uuid } from '../shared';
+import type { Role, Viewer } from './access.types';
 
 /**
  * Izin terpusat. Role = data (peta di bawah), bukan percabangan kode.

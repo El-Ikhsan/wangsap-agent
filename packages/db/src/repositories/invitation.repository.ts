@@ -1,4 +1,4 @@
-import type { Invitation, InvitationRepository, RsvpChange } from '@recap/core';
+import type { Invitation, InvitationStore, RsvpChange } from '@recap/core';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Db } from '../client';
 import { bots, interviewSlots, invitationEvents, invitations } from '../schema';
@@ -9,7 +9,9 @@ export class OptimisticLockError extends Error {}
 const GRACE_MS = 12 * 3600_000;
 
 /** Adapter Postgres untuk port InvitationRepository milik core. */
-export class PgInvitationRepository implements InvitationRepository {
+export class PgInvitationRepository
+  implements Pick<InvitationStore, 'findActive' | 'applyRsvpChange' | 'markNeedsReview'>
+{
   constructor(private readonly db: Db) {}
 
   async findActive(botId: string, contactId: string, now: Date): Promise<Invitation | null> {

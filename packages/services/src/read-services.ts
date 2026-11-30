@@ -5,10 +5,10 @@ import {
   PermissionDeniedError,
   type RecapDetailRow,
   type RecapFilter,
-  RecapService,
   type Viewer,
 } from '@recap/core';
 import type { ServiceRepos } from './ports';
+import { RecapService } from './recap/recap.service';
 
 /**
  * Use case baca (CLI/MCP/API). Scope data SELALU dari Viewer lewat ownerScope(),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { invitationMessage, matchTemplate, renderTemplate } from './messages';
+import { invitationMessage, matchTemplate, renderTemplate } from './candidate-message.templates';
 
 describe('pesan kandidat', () => {
   it('undangan memuat posisi, waktu WIB, lokasi', () => {

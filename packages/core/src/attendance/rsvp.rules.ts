@@ -1,17 +1,4 @@
-export const RSVP_STATUSES = [
-  'invited',
-  'confirmed',
-  'declined',
-  'reschedule_requested',
-  'no_response',
-] as const;
-export type RsvpStatus = (typeof RSVP_STATUSES)[number];
-
-export type Actor =
-  | { kind: 'classifier'; confidence: number; classifier: string }
-  | { kind: 'agent'; confidence: number }
-  | { kind: 'recruiter'; recruiterId: string; reason?: string }
-  | { kind: 'system' };
+import type { Actor, RsvpStatus } from './attendance.types';
 
 export type TransitionDecision =
   | { ok: true; from: RsvpStatus; to: RsvpStatus }

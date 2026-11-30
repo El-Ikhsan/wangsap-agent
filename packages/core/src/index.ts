@@ -1,13 +1,12 @@
-export * from './attendance/attendance.service';
-export * from './attendance/ports';
-export * from './attendance/rsvp-state-machine';
-export * from './channel/channel-provider';
-export * from './classification/chain-classifier';
-export * from './classification/classifier';
-export * from './classification/rule-classifier';
-export * from './recap/recap.service';
-export * from './recruitment/messages';
-export * from './settings/settings';
-export * from './shared/permissions';
-export * from './shared/phone';
-export * from './shared/types';
+/**
+ * @recap/core — tipe, port (interface), rules (fungsi murni), konstanta, template teks.
+ * Tanpa use case, tanpa I/O, tanpa dependensi npm. Setiap modul diekspor lewat index.ts-nya.
+ */
+export * from './access';
+export * from './attendance';
+export * from './channels';
+export * from './classification';
+export * from './messaging';
+export * from './recap';
+export * from './settings';
+export * from './shared';

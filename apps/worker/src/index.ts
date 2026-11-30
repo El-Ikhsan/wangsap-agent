@@ -3,8 +3,9 @@
  * Menjalankan job: klasifikasi pesan masuk, pengingat H-1, dan (nanti) job lain.
  */
 import { createLogger, loadEnv } from '@recap/config';
-import { AttendanceService, systemClock } from '@recap/core';
+import { systemClock } from '@recap/core';
 import { createDb, createRepositories } from '@recap/db';
+import { InboundService } from '@recap/services';
 import { PgBoss } from 'pg-boss';
 import { buildClassifier } from './classifier-factory';
 import { type ClassifyJob, classifyMessageHandler } from './jobs/classify-message';
@@ -19,7 +20,7 @@ const { db, close } = createDb(env.DATABASE_URL, { appName: 'worker' });
 const repos = createRepositories(db);
 
 const { chain, minConfidence } = await buildClassifier(env, repos.settings, log);
-const attendance = new AttendanceService({
+const attendance = new InboundService({
   invitations: repos.invitations,
   classifier: chain,
   clock: systemClock,
