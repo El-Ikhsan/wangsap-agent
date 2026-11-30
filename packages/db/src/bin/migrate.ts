@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { runMigrations } from '../migrate';
+import { runMigrations } from '../run-migrations';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL belum di-set');

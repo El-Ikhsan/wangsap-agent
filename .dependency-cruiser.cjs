@@ -51,20 +51,60 @@ module.exports = {
       to: { path: '(^|node_modules/)(drizzle-orm|drizzle-kit|pg)(/|$)' },
     },
     {
-      name: 'services-is-upper-layer',
+      name: 'services-not-imported-by-core-or-db',
       comment:
-        'packages/services (use case bersama CLI/MCP/API) berada DI ATAS core & db; ' +
+        'packages/services (use case bersama CLI/MCP/API/worker) berada DI ATAS core & db; ' +
         'core dan db tidak boleh mengimpornya.',
       severity: 'error',
       from: { path: '^packages/(core|db)/' },
       to: { path: '^(packages/services/|@recap/services(/|$))' },
     },
     {
-      name: 'services-use-repositories-only',
-      comment: 'Services mengakses database hanya lewat repository @recap/db, bukan driver/ORM.',
+      name: 'services-depend-on-core-ports',
+      comment:
+        'Services hanya bergantung pada port @recap/core — bukan @recap/db, driver, atau ORM. ' +
+        'Implementasi port disuntik oleh composition root app.',
       severity: 'error',
       from: { path: '^packages/services/' },
-      to: { path: '(^|node_modules/)(drizzle-orm|drizzle-kit|pg)(/|$)' },
+      to: {
+        path: ['^packages/db/', '(^|node_modules/)(@recap/db|drizzle-orm|drizzle-kit|pg)(/|$)'],
+      },
+    },
+    {
+      name: 'apps-db-only-in-composition-root',
+      comment:
+        'Di apps, hanya src/index.ts (composition root) dan src/bin/* yang boleh mengimpor @recap/db. ' +
+        'File lain bergantung pada @recap/services atau port @recap/core.',
+      severity: 'error',
+      from: { path: '^apps/[^/]+/src/', pathNot: '^apps/[^/]+/src/(index\\.ts$|bin/)' },
+      to: { path: ['^packages/db/', '(^|node_modules/)@recap/db(/|$)'] },
+    },
+    {
+      name: 'core-modules-via-index',
+      comment:
+        'Antar-modul core hanya lewat index.ts modul tujuan (mis. ../shared, bukan ../shared/phone).',
+      severity: 'error',
+      from: { path: '^packages/core/src/([^/]+)/' },
+      to: {
+        path: '^packages/core/src/[^/]+/.+',
+        pathNot: ['^packages/core/src/$1/', '^packages/core/src/[^/]+/index\\.ts$'],
+      },
+    },
+    {
+      name: 'classification-not-depends-on-attendance',
+      comment: 'Arah dependensi: attendance → classification, bukan sebaliknya.',
+      severity: 'error',
+      from: { path: '^packages/core/src/classification/' },
+      to: { path: '^packages/core/src/attendance/' },
+    },
+    {
+      name: 'testing-only-in-tests',
+      comment:
+        'Port palsu (@recap/services/testing, src/testing/*) hanya untuk tes: boleh diimpor dari ' +
+        '*.test.ts atau helper tes lain di src/testing/.',
+      severity: 'error',
+      from: { pathNot: ['\\.test\\.ts$', '/src/testing/'] },
+      to: { path: ['/src/testing/', '(^|node_modules/)@recap/services/testing'] },
     },
     {
       name: 'schema-is-internal',

@@ -16,8 +16,8 @@ import { RecapRepository } from './repositories/recap/recap.repository';
 import { SettingsRepository } from './repositories/settings/settings.repository';
 
 export { createDb, type Db, type DbHandle } from './client';
-export { runMigrations } from './migrate';
 export { OptimisticLockError } from './repositories/attendance/invitation.repository';
+export { runMigrations } from './run-migrations';
 export { seedDev } from './seed';
 
 /**

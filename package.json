@@ -30,7 +30,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "arch": "depcruise apps packages --config .dependency-cruiser.cjs",
-    "check": "bun run lint && bun run typecheck && bun run arch && bun run test"
+    "names": "tsx scripts/check-filenames.ts",
+    "check": "bun run lint && bun run typecheck && bun run arch && bun run names && bun run test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
