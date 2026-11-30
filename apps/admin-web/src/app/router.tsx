@@ -5,10 +5,11 @@ import { AttendancePage } from '@/attendance/attendance.page';
 import { ReviewPage } from '@/attendance/review.page';
 import { SlotDetailPage } from '@/attendance/slot-detail.page';
 import { SlotsPage } from '@/attendance/slots.page';
+import { ChannelsPage } from '@/channels/channels.page';
 import { OverviewPage } from '@/recap/overview.page';
 import { RecapPage } from '@/recap/recap.page';
+import { SettingsPage } from '@/settings/settings.page';
 import { AuthGuard, RequirePermission } from './auth-guard.component';
-import { ComingSoonPage } from './coming-soon.page';
 import { Layout } from './layout.component';
 import { NAV, type NavItem } from './navigation';
 import { NotFoundPage } from './not-found.page';
@@ -40,14 +41,8 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
       },
-      {
-        path: 'channels',
-        element: guarded(NAV.channels, <ComingSoonPage title="Nomor WhatsApp" />),
-      },
-      {
-        path: 'settings',
-        element: guarded(NAV.settings, <ComingSoonPage title="Pengaturan" />),
-      },
+      { path: 'channels', element: guarded(NAV.channels, <ChannelsPage />) },
+      { path: 'settings', element: guarded(NAV.settings, <SettingsPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
