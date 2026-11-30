@@ -1,7 +1,16 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { RSVP_STATUSES } from '@recap/core';
-import { errors, iso, json, jsonBody, newRouter, OkSchema, secured, UuidParam } from '../router';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import {
+  errors,
+  iso,
+  json,
+  jsonBody,
+  newRouter,
+  OkSchema,
+  secured,
+  UuidParam,
+} from '../http/router';
 
 const ReviewItem = z.object({
   invitation_id: z.string(),

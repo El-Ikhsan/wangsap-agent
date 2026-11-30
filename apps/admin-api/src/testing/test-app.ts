@@ -2,8 +2,8 @@ import type { Clock } from '@recap/core';
 import { createServices, hashPassword } from '@recap/services';
 import { type FakeUser, inMemoryDeps } from '@recap/services/testing';
 import { createApp } from '../app';
-import { LoginRateLimiter } from '../rate-limit';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import { LoginRateLimiter } from '../http/rate-limit.middleware';
 
 export const ORIGIN = 'http://localhost:5173';
 export const PASSWORD = 'rahasia-panjang-123';
@@ -89,3 +89,23 @@ export async function buildTestApp(o: { nodeEnv?: AppDeps['config']['nodeEnv'] }
 
   return { app, clock, log, login, users };
 }
+
+// ---------- Helper request untuk tes ----------
+
+export const get = (cookie: string) => ({ headers: { Cookie: cookie } });
+export const send = (
+  method: string,
+  cookie: string,
+  body: unknown,
+  origin: string | null = ORIGIN,
+) => ({
+  method,
+  headers: {
+    Cookie: cookie,
+    'Content-Type': 'application/json',
+    ...(origin ? { Origin: origin } : {}),
+  },
+  body: JSON.stringify(body),
+});
+
+export type ErrorBody = { error: { code: string; message: string; details?: { field: string }[] } };

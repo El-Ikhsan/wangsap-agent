@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import type { RecapFilter } from '@recap/core';
-import { DateParam, errors, iso, json, newRouter, secured, UuidParam } from '../router';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import { DateParam, errors, iso, json, newRouter, secured, UuidParam } from '../http/router';
 
 const RecapQuery = z
   .object({

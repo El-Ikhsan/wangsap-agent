@@ -1,9 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import { errors, json, jsonBody, newRouter, OkSchema, secured, UuidParam } from '../router';
-import type { AppDeps } from '../types';
-
-/** Kehadiran hanya diisi recruiter (lihat CLAUDE.md). */
-const ATTENDANCE_STATUSES = ['attended', 'no_show'] as const;
+import { ATTENDANCE_STATUSES } from '@recap/core';
+import type { AppDeps } from '../http/context.types';
+import { errors, json, jsonBody, newRouter, OkSchema, secured, UuidParam } from '../http/router';
 
 const CreateInvitation = z
   .object({

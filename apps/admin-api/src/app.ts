@@ -2,17 +2,17 @@ import { swaggerUI } from '@hono/swagger-ui';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
-import { csrf } from './middleware/csrf';
-import { ApiError, errorJson, onError, validationHook } from './middleware/errors';
-import { session, sessionCookieName } from './middleware/session';
-import { authRoutes } from './routes/auth';
-import { channelRoutes } from './routes/channels';
-import { invitationRoutes } from './routes/invitations';
-import { recapRoutes } from './routes/recap';
-import { reviewRoutes } from './routes/review';
-import { settingsRoutes } from './routes/settings';
-import { slotRoutes } from './routes/slots';
-import type { AppDeps, AppEnv } from './types';
+import { authRoutes } from './access/auth.routes';
+import { invitationRoutes } from './attendance/invitations.routes';
+import { reviewRoutes } from './attendance/review.routes';
+import { slotRoutes } from './attendance/slots.routes';
+import { channelRoutes } from './channels/channels.routes';
+import type { AppDeps, AppEnv } from './http/context.types';
+import { csrf } from './http/csrf.middleware';
+import { ApiError, errorJson, onError, validationHook } from './http/error.middleware';
+import { session, sessionCookieName } from './http/session.middleware';
+import { recapRoutes } from './recap/recap.routes';
+import { settingsRoutes } from './settings/settings.routes';
 
 /** Path /api yang boleh diakses tanpa sesi. Docs hanya terdaftar di non-production. */
 const PUBLIC_PATHS = ['/api/auth/login', '/api/openapi.json', '/api/docs'] as const;

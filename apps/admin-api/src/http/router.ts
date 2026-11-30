@@ -1,6 +1,6 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import { ErrorSchema, validationHook } from './middleware/errors';
-import type { AppEnv } from './types';
+import type { AppEnv } from './context.types';
+import { ErrorSchema, validationHook } from './error.middleware';
 
 /** Router dengan hook validasi seragam (error zod → 400 + detail field). */
 export const newRouter = () => new OpenAPIHono<AppEnv>({ defaultHook: validationHook });

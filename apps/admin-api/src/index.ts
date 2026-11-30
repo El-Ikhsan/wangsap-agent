@@ -9,7 +9,7 @@ import { createDb, createRepositories } from '@recap/db';
 import { createServices } from '@recap/services';
 import type { Context } from 'hono';
 import { createApp } from './app';
-import { LoginRateLimiter } from './rate-limit';
+import { LoginRateLimiter } from './http/rate-limit.middleware';
 
 const env = loadEnv();
 const log = createLogger('admin-api', env.LOG_LEVEL);

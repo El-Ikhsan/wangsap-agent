@@ -1,9 +1,9 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { PERMISSIONS, type Viewer } from '@recap/core';
-import { ApiError } from '../middleware/errors';
-import { clearSessionCookie, setSessionCookie } from '../middleware/session';
-import { errors, json, jsonBody, newRouter, OkSchema, secured } from '../router';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import { ApiError } from '../http/error.middleware';
+import { errors, json, jsonBody, newRouter, OkSchema, secured } from '../http/router';
+import { clearSessionCookie, setSessionCookie } from '../http/session.middleware';
 
 const MeSchema = z
   .object({

@@ -1,7 +1,7 @@
 import { can, type Permission } from '@recap/core';
 import type { MiddlewareHandler } from 'hono';
-import type { AppEnv } from '../types';
-import { ApiError } from './errors';
+import type { AppEnv } from './context.types';
+import { ApiError } from './error.middleware';
 
 /**
  * Tolak 403 bila viewer tidak punya izin. Dipakai untuk izin "kasar" (channel:manage,

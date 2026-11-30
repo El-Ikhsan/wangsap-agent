@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import { requirePermission } from '../middleware/require';
-import { errors, json, jsonBody, newRouter, secured, UuidParam } from '../router';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import { requirePermission } from '../http/require-permission.middleware';
+import { errors, json, jsonBody, newRouter, secured, UuidParam } from '../http/router';
 
 const Health = z.object({
   bot: z.string(),

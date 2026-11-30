@@ -1,8 +1,8 @@
 import { SESSION_TTL_MS } from '@recap/services';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { AppDeps, AppEnv } from '../types';
-import { ApiError } from './errors';
+import type { AppDeps, AppEnv } from './context.types';
+import { ApiError } from './error.middleware';
 
 /**
  * Production memakai prefix `__Host-`: browser hanya menerima cookie ini bila Secure,

@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import { DateParam, errors, iso, json, jsonBody, newRouter, secured } from '../router';
-import type { AppDeps } from '../types';
+import type { AppDeps } from '../http/context.types';
+import { DateParam, errors, iso, json, jsonBody, newRouter, secured } from '../http/router';
 
 const Slot = z
   .object({

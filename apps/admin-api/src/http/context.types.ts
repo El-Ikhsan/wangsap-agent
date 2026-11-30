@@ -1,7 +1,7 @@
 import type { Viewer } from '@recap/core';
 import type { Services } from '@recap/services';
 import type { Context } from 'hono';
-import type { LoginRateLimiter } from './rate-limit';
+import type { LoginRateLimiter } from './rate-limit.middleware';
 
 export interface SessionInfo {
   viewer: Viewer;
