@@ -10,6 +10,18 @@ const EnvSchema = z.object({
   WA_AUTH_ENC_KEY: z.string().optional(),
   MCP_PORT: z.coerce.number().int().default(3100),
   MCP_DEV_TOKENS: z.string().optional(),
+  ADMIN_API_PORT: z.coerce.number().int().default(3200),
+  /** Origin yang boleh mengirim request pengubah data (CSRF). Dipisah koma. */
+  ADMIN_ALLOWED_ORIGINS: z
+    .string()
+    .default('http://localhost:5173')
+    .transform((s) =>
+      s
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().url())),
   CLASSIFIER_ONNX_PATH: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),

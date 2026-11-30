@@ -21,8 +21,25 @@ module.exports = {
       name: 'apps-are-isolated',
       comment: 'Satu app tidak boleh mengimpor app lain; logika bersama taruh di packages/.',
       severity: 'error',
-      from: { path: '^apps/([^/]+)/' },
+      from: { path: '^apps/([^/]+)/', pathNot: '^apps/admin-web/' },
       to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'admin-web-is-isolated',
+      comment:
+        'admin-web hanya boleh menyentuh apps/admin-api/src/app.ts (untuk tipe Hono RPC), ' +
+        'tidak boleh app lain.',
+      severity: 'error',
+      from: { path: '^apps/admin-web/' },
+      to: { path: '^apps/', pathNot: ['^apps/admin-web/', '^apps/admin-api/src/app\\.ts$'] },
+    },
+    {
+      name: 'admin-web-imports-api-types-only',
+      comment:
+        'Dari admin-api, admin-web hanya boleh `import type { AppType }` — tanpa kode server.',
+      severity: 'error',
+      from: { path: '^apps/admin-web/' },
+      to: { path: '^apps/admin-api/src/app\\.ts$', dependencyTypesNot: ['type-only'] },
     },
     {
       name: 'apps-use-repositories-only',

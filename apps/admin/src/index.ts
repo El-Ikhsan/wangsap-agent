@@ -5,12 +5,15 @@
 import { loadEnv } from '@recap/config';
 import { RSVP_STATUSES, type RsvpStatus } from '@recap/core';
 import { createDb, createRepositories, seedDev } from '@recap/db';
-import { adminCommands } from '@recap/services';
+import { adminCommands, authService } from '@recap/services';
 import { Command } from 'commander';
+import { promptHidden } from './prompt';
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, { max: 2, appName: 'admin' });
-const cmd = adminCommands(createRepositories(db));
+const repos = createRepositories(db);
+const cmd = adminCommands(repos, { source: 'admin' });
+const auth = authService(repos);
 const program = new Command('recap-admin');
 /** Identitas operator CLI = recruiter dengan email `--by`. */
 const as = (email: string) => cmd.viewerByEmail(email);
@@ -134,6 +137,31 @@ program
         ...(o.bot ? { botId: o.bot } : {}),
       }),
     ),
+  );
+
+program
+  .command('user:set-password')
+  .description('set/reset password login Admin UI (diminta lewat prompt); semua sesi lama dicabut')
+  .requiredOption('--email <email>')
+  .action(
+    run(async (o: { email: string }) => {
+      const password = await promptHidden('Password baru: ');
+      const again = await promptHidden('Ulangi password: ');
+      if (password !== again) throw new Error('password tidak sama');
+      const r = await auth.setPassword(o.email, password);
+      console.log(`Password diset untuk ${o.email}; ${r.revokedSessions} sesi lama dicabut.`);
+    }),
+  );
+
+program
+  .command('user:revoke-sessions')
+  .description('cabut semua sesi login Admin UI milik user (paksa login ulang)')
+  .requiredOption('--email <email>')
+  .action(
+    run(async (o: { email: string }) => {
+      const r = await auth.revokeAllSessions(o.email);
+      console.log(`${r.revokedSessions} sesi dicabut untuk ${o.email}.`);
+    }),
   );
 
 await program.parseAsync();

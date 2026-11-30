@@ -60,6 +60,7 @@ export class ChannelRepository {
     phoneE164: string;
     reason: 'banned' | 'retired';
     actorId: string;
+    source?: 'admin' | 'ui';
   }) {
     return this.db.transaction(async (tx) => {
       const closed = await tx
@@ -76,7 +77,7 @@ export class ChannelRepository {
 
       await tx.insert(auditLog).values({
         recruiterId: o.actorId,
-        source: 'admin',
+        source: o.source ?? 'admin',
         action: 'bot:move-number',
         params: {
           botId: o.botId,

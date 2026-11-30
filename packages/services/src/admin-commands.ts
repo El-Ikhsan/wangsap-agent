@@ -6,24 +6,49 @@ import {
   decideRsvpTransition,
   hasScope,
   invitationMessage,
+  maskPhone,
   normalizePhone,
   PermissionDeniedError,
   type RsvpStatus,
+  SETTINGS,
   systemClock,
   type Viewer,
 } from '@recap/core';
 import { NotFoundError, ValidationError } from './errors';
-import type { ServiceRepos } from './ports';
+import type { AuditSource, ServiceRepos } from './ports';
+
+const KNOWN_SETTINGS = new Map<string, unknown>(
+  Object.values(SETTINGS).map((s) => [s.key, s.fallback]),
+);
+
+/** Hanya kunci yang dikenal core, dengan tipe nilai sama dengan nilai bawaannya. */
+function validateSetting(key: string, value: unknown) {
+  if (!KNOWN_SETTINGS.has(key)) {
+    throw new ValidationError(
+      `kunci pengaturan tidak dikenal: ${key} (pilihan: ${[...KNOWN_SETTINGS.keys()].join(', ')})`,
+    );
+  }
+  const expected = typeof KNOWN_SETTINGS.get(key);
+  if (typeof value !== expected || (expected === 'number' && !Number.isFinite(value))) {
+    throw new ValidationError(`nilai ${key} harus bertipe ${expected}`);
+  }
+}
 
 /**
- * Use case tulis (dipakai CLI, dan nanti Admin API). Semua menerima Viewer yang SUDAH
- * terautentikasi; cara mendapatkannya (email CLI, cookie, token) urusan adapter.
+ * Use case tulis (CLI & Admin API). Semua menerima Viewer yang SUDAH terautentikasi;
+ * cara mendapatkannya (email CLI, cookie, token) urusan adapter.
  * Aturan bisnis & izin dari core, akses data lewat repository. Tidak ada query di sini.
+ * Setiap aksi tulis tercatat di audit_log dengan `source` adapter ('admin' = CLI, 'ui' = API).
  */
 export function adminCommands(
   repos: Pick<ServiceRepos, 'recruiters' | 'channels' | 'recruitment' | 'invitations' | 'settings'>,
-  clock: Clock = systemClock,
+  opts: { clock?: Clock; source?: AuditSource } = {},
 ) {
+  const clock = opts.clock ?? systemClock;
+  const source = opts.source ?? 'admin';
+  const audit = (viewer: Viewer, action: string, params: Record<string, unknown>) =>
+    repos.recruiters.audit({ recruiterId: viewer.recruiterId, source, action, params });
+
   const phoneOrThrow = (raw: string) => {
     const p = normalizePhone(raw);
     if (!p) throw new ValidationError(`nomor tidak valid: ${raw}`);
@@ -41,6 +66,22 @@ export function adminCommands(
     const v = await repos.recruiters.findViewerByEmail(email);
     if (!v) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
     return v;
+  };
+
+  /** API: nilai sudah berupa JSON. */
+  const setSettingValue = async (
+    viewer: Viewer,
+    o: { key: string; value: unknown; botId?: string },
+  ) => {
+    assertCan(viewer, 'settings:manage');
+    validateSetting(o.key, o.value);
+    await repos.settings.set({
+      key: o.key,
+      value: o.value,
+      actorId: viewer.recruiterId,
+      source, // repository mencatat audit dalam transaksi yang sama
+      ...(o.botId ? { botId: o.botId } : {}),
+    });
   };
 
   return {
@@ -69,6 +110,7 @@ export function adminCommands(
         phoneE164: phoneOrThrow(o.phone),
         reason: o.reason,
         actorId: viewer.recruiterId,
+        source, // repository mencatat audit dalam transaksi yang sama
       });
     },
 
@@ -78,12 +120,14 @@ export function adminCommands(
       const startsAt = new Date(o.at);
       if (Number.isNaN(startsAt.getTime()))
         throw new ValidationError('format --at tidak valid (ISO dengan zona, mis. +07:00)');
-      return repos.recruitment.createSlot({
+      const slot = await repos.recruitment.createSlot({
         positionCode: o.position,
         startsAt,
         location: o.location ?? null,
         createdBy: viewer.recruiterId,
       });
+      await audit(viewer, 'slot:create', { slotId: slot.id, position: o.position, at: o.at });
+      return slot;
     },
 
     async invite(
@@ -93,13 +137,22 @@ export function adminCommands(
       const ownerId = await repos.channels.ownerOf(o.botId);
       if (!ownerId) throw new NotFoundError(`bot ${o.botId} tidak ditemukan`);
       assertCanActOn(viewer, 'invite', ownerId);
-      return repos.recruitment.invite({
+      const phoneE164 = phoneOrThrow(o.phone);
+      const res = await repos.recruitment.invite({
         botId: o.botId,
         slotId: o.slotId,
-        phoneE164: phoneOrThrow(o.phone),
+        phoneE164,
         ...(o.name ? { name: o.name } : {}),
         renderMessage: (slot) => invitationMessage({ ...slot, name: o.name }),
       });
+      // Nomor kandidat hanya dalam bentuk tersamar di audit.
+      await audit(viewer, 'invite', {
+        invitationId: res.invitationId,
+        botId: o.botId,
+        slotId: o.slotId,
+        phone: maskPhone(phoneE164),
+      });
+      return res;
     },
 
     async markAttendance(
@@ -118,6 +171,7 @@ export function adminCommands(
         previous: inv.attendanceStatus,
         recruiterId: viewer.recruiterId,
       });
+      await audit(viewer, 'attendance:mark', { invitationId: o.invitationId, status: o.status });
     },
 
     /** Override RSVP manual (mis. hasil cek needs_review) — lewat state machine yang sama. */
@@ -139,24 +193,21 @@ export function adminCommands(
         to: d.to,
         actor: recruiterActor,
       });
+      await audit(viewer, 'rsvp:set', { invitationId: o.invitationId, from: d.from, to: d.to });
     },
 
-    /** `value` berupa teks JSON; bila bukan JSON valid disimpan sebagai string apa adanya. */
+    /** CLI: `value` berupa teks JSON; bila bukan JSON valid disimpan sebagai string apa adanya. */
     async setSetting(viewer: Viewer, o: { key: string; value: string; botId?: string }) {
-      assertCan(viewer, 'settings:manage');
       let value: unknown;
       try {
         value = JSON.parse(o.value);
       } catch {
         value = o.value;
       }
-      await repos.settings.set({
-        key: o.key,
-        value,
-        actorId: viewer.recruiterId,
-        ...(o.botId ? { botId: o.botId } : {}),
-      });
+      await setSettingValue(viewer, { key: o.key, value, ...(o.botId ? { botId: o.botId } : {}) });
     },
+
+    setSettingValue,
   };
 }
 

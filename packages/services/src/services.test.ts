@@ -13,8 +13,9 @@ const PAST = new Date('2026-11-01T02:00:00Z');
 const NOW = new Date('2026-11-30T02:00:00Z');
 
 /** Repository palsu: bot-A milik rA, bot-B milik rB; inv-A di bot-A. Mencatat semua tulis. */
-function fakeRepos() {
+function fakeRepos(source: 'admin' | 'ui' = 'admin') {
   const writes: string[] = [];
+  const audits: string[] = [];
   const scopes: Record<string, (string | null)[]> = { recap: [], review: [], health: [] };
   const botOwner = new Map([
     ['bot-A', 'rA'],
@@ -34,6 +35,19 @@ function fakeRepos() {
   const repos: ServiceRepos = {
     recruiters: {
       findViewerByEmail: async (email) => ({ 'a@x': recruiterA, 'adm@x': admin })[email] ?? null,
+      findCredentialsByEmail: async () => null,
+      setPasswordHash: async () => {},
+      audit: async (o) => {
+        audits.push(`${o.source}:${o.action}`);
+      },
+    },
+    sessions: {
+      create: async () => {},
+      findValid: async () => null,
+      touch: async () => {},
+      revoke: async () => {},
+      revokeAllFor: async () => 0,
+      purgeExpired: async () => 0,
     },
     channels: {
       ownerOf: async (botId) => botOwner.get(botId) ?? null,
@@ -55,6 +69,7 @@ function fakeRepos() {
         writes.push(`invite:${o.botId}`);
         return { invitationId: 'inv-new' };
       },
+      listSlots: async () => [],
     },
     invitations: {
       ownerOf: async (id) => {
@@ -72,8 +87,9 @@ function fakeRepos() {
     },
     settings: {
       set: async (o) => {
-        writes.push(`setting:${o.key}=${JSON.stringify(o.value)}`);
+        writes.push(`setting:${o.key}=${JSON.stringify(o.value)}:${o.source}`);
       },
+      list: async () => [],
     },
     recap: {
       counts: async (_f, ownerId) => {
@@ -96,7 +112,13 @@ function fakeRepos() {
       },
     },
   };
-  return { repos, writes, scopes, ...createServices(repos, { now: () => NOW }) };
+  return {
+    repos,
+    writes,
+    audits,
+    scopes,
+    ...createServices(repos, { clock: { now: () => NOW }, source }),
+  };
 }
 
 const filter = { dateFrom: '2026-11-01', dateTo: '2026-11-30' };
@@ -177,8 +199,19 @@ describe('services: operasi khusus izin', () => {
       PermissionDeniedError,
     );
     await commands.setSetting(admin, { key: 'llm.enabled', value: 'true' });
-    await commands.setSetting(admin, { key: 'greeting', value: 'halo' });
-    assert.deepEqual(writes, ['setting:llm.enabled=true', 'setting:greeting="halo"']);
+    await commands.setSetting(admin, { key: 'classifier.min_confidence', value: '0.85' });
+    await assert.rejects(
+      commands.setSetting(admin, { key: 'greeting', value: 'halo' }),
+      ValidationError,
+    );
+    await assert.rejects(
+      commands.setSettingValue(admin, { key: 'llm.enabled', value: 'ya' }),
+      ValidationError,
+    );
+    assert.deepEqual(writes, [
+      'setting:llm.enabled=true:admin',
+      'setting:classifier.min_confidence=0.85:admin',
+    ]);
   });
 
   it('bot:move-number butuh channel:manage', async () => {
@@ -244,6 +277,27 @@ describe('services: baca & scope', () => {
       'nama,nomor,posisi,jadwal_wib,status_rsvp,kehadiran,perlu_cek\r\n' +
         "Rina,'+62857****0001,A,2026-11-01 09:00,confirmed,,tidak\r\n",
     );
+  });
+});
+
+describe('services: audit', () => {
+  it('aksi tulis tercatat dengan source adapter (ui)', async () => {
+    const { commands, audits, writes } = fakeRepos('ui');
+    await commands.createSlot(recruiterA, { position: 'A', at: '2026-12-01T09:00:00+07:00' });
+    await commands.invite(recruiterA, { botId: 'bot-A', slotId: 's', phone: '085712345678' });
+    await commands.markAttendance(recruiterA, { invitationId: 'inv-A', status: 'attended' });
+    await commands.setSettingValue(admin, { key: 'llm.enabled', value: false });
+    assert.deepEqual(audits, ['ui:slot:create', 'ui:invite', 'ui:attendance:mark']);
+    // settings di-audit oleh repository (satu transaksi), dengan source yang diteruskan.
+    assert.equal(writes.at(-1), 'setting:llm.enabled=false:ui');
+  });
+
+  it('aksi ditolak tidak tercatat', async () => {
+    const { commands, audits } = fakeRepos('ui');
+    await assert.rejects(
+      commands.invite(recruiterB, { botId: 'bot-A', slotId: 's', phone: '085712345678' }),
+    );
+    assert.deepEqual(audits, []);
   });
 });
 

@@ -14,6 +14,37 @@ export class RecruiterRepository {
     return r ? { recruiterId: r.id, role: r.role } : null;
   }
 
+  /** Untuk login: viewer + hash password (null = belum diset). */
+  async findCredentialsByEmail(email: string): Promise<{
+    viewer: Viewer;
+    name: string;
+    email: string;
+    passwordHash: string | null;
+  } | null> {
+    const [r] = await this.db
+      .select({
+        id: recruiters.id,
+        role: recruiters.role,
+        name: recruiters.name,
+        email: recruiters.email,
+        passwordHash: recruiters.passwordHash,
+      })
+      .from(recruiters)
+      .where(eq(recruiters.email, email));
+    return r
+      ? {
+          viewer: { recruiterId: r.id, role: r.role },
+          name: r.name,
+          email: r.email,
+          passwordHash: r.passwordHash,
+        }
+      : null;
+  }
+
+  async setPasswordHash(recruiterId: string, passwordHash: string) {
+    await this.db.update(recruiters).set({ passwordHash }).where(eq(recruiters.id, recruiterId));
+  }
+
   async audit(o: {
     recruiterId: string | null;
     source: 'mcp' | 'admin' | 'ui' | 'system';

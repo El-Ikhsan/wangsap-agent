@@ -1,6 +1,8 @@
 import {
   assertCan,
+  hasScope,
   ownerScope,
+  PermissionDeniedError,
   type RecapDetailRow,
   type RecapFilter,
   RecapService,
@@ -12,7 +14,9 @@ import type { ServiceRepos } from './ports';
  * Use case baca (CLI/MCP/API). Scope data SELALU dari Viewer lewat ownerScope(),
  * bukan dari parameter client — filter bot_id milik orang lain hanya menghasilkan data kosong.
  */
-export function readServices(repos: Pick<ServiceRepos, 'recap' | 'ops'>) {
+export function readServices(
+  repos: Pick<ServiceRepos, 'recap' | 'ops' | 'recruitment' | 'settings'>,
+) {
   const recap = new RecapService(repos.recap);
 
   return {
@@ -24,6 +28,17 @@ export function readServices(repos: Pick<ServiceRepos, 'recap' | 'ops'>) {
       repos.ops.needsReview(ownerScope(viewer, 'review'), limit),
 
     botHealth: async (viewer: Viewer) => repos.ops.botHealth(ownerScope(viewer, 'health')),
+
+    /** Slot interview (belum terikat bot) — untuk yang berhak mengundang. */
+    async listSlots(viewer: Viewer, range: { dateFrom: string; dateTo: string }) {
+      if (!hasScope(viewer, 'invite')) throw new PermissionDeniedError('invite');
+      return repos.recruitment.listSlots(range);
+    },
+
+    async listSettings(viewer: Viewer) {
+      assertCan(viewer, 'settings:manage');
+      return repos.settings.list();
+    },
 
     /** Ekspor rekap detail sebagai CSV (butuh `export:all`). Nomor tetap dalam bentuk tersamar. */
     async exportRecapCsv(viewer: Viewer, filter: RecapFilter): Promise<string> {

@@ -1,9 +1,16 @@
-# HTTPS otomatis (Let's Encrypt) untuk MCP server. Hanya /mcp dan /healthz yang diteruskan.
+# HTTPS otomatis (Let's Encrypt).
+#   /mcp, /healthz → mcp-server
+#   /api/*         → admin-api (Admin UI/dashboard; Swagger tidak aktif di production)
+# Caddy menulis ulang X-Forwarded-For dari IP klien sebenarnya (tidak memercayai header
+# dari luar), sehingga rate limit login di admin-api memakai IP yang benar.
 {$DOMAIN} {
 	encode gzip
 	@mcp path /mcp /healthz
 	handle @mcp {
 		reverse_proxy mcp-server:3100
+	}
+	handle /api/* {
+		reverse_proxy admin-api:3200
 	}
 	handle {
 		respond 404

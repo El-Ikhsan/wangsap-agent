@@ -1,0 +1,86 @@
+import { createRoute, z } from '@hono/zod-openapi';
+import { requirePermission } from '../middleware/require';
+import { errors, json, jsonBody, newRouter, secured, UuidParam } from '../router';
+import type { AppDeps } from '../types';
+
+const Health = z.object({
+  bot: z.string(),
+  status: z.string(),
+  last_connected_at: z.string().nullable().openapi({ format: 'date-time' }),
+  last_error: z.string().nullable(),
+  in_24h: z.number().int(),
+  out_24h: z.number().int(),
+  outbox_failed: z.number().int(),
+});
+
+const MoveNumber = z
+  .object({
+    phone: z.string().min(6).max(25),
+    reason: z.enum(['banned', 'retired']).default('banned'),
+  })
+  .openapi('MoveNumber');
+
+const isoOrNull = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
+
+export const channelRoutes = (deps: AppDeps) =>
+  newRouter()
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/health',
+        tags: ['channels'],
+        summary: 'Kesehatan nomor bot (health:own/all)',
+        security: secured,
+        responses: {
+          200: json(z.object({ items: z.array(Health) }).openapi('BotHealth'), 'Status'),
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) => {
+        const rows = await deps.services.read.botHealth(c.get('session').viewer);
+        return c.json(
+          {
+            items: rows.map((r) => ({
+              ...r,
+              last_connected_at: isoOrNull(r.last_connected_at),
+            })),
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/{botId}/move-number',
+        tags: ['channels'],
+        summary: 'Pindahkan bot ke nomor baru (channel:manage)',
+        description: 'History tetap di bot yang sama; nomor lama ditandai banned/retired.',
+        security: secured,
+        middleware: [requirePermission('channel:manage')] as const,
+        request: { params: z.object({ botId: UuidParam }), body: jsonBody(MoveNumber) },
+        responses: {
+          200: json(
+            z.object({ old_wa_account_id: z.string(), new_wa_account_id: z.string() }),
+            'Nomor dipindah',
+          ),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+          409: errors[409],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        const res = await deps.services.commands.moveBotToNumber(c.get('session').viewer, {
+          botId: c.req.valid('param').botId,
+          phone: b.phone,
+          reason: b.reason,
+        });
+        return c.json(
+          { old_wa_account_id: res.oldWaAccountId, new_wa_account_id: res.newWaAccountId },
+          200,
+        );
+      },
+    );

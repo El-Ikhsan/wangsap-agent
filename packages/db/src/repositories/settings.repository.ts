@@ -1,5 +1,5 @@
 import type { SettingsReader } from '@recap/core';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client';
 import { appSettings, auditLog } from '../schema';
 import { NIL_UUID } from '../schema/_helpers';
@@ -40,7 +40,13 @@ export class PgSettingsRepository implements SettingsReader {
   }
 
   /** Upsert berbasis index ekspresi (key + coalesce(bot_id)) → ditulis dengan SQL. */
-  async set(o: { key: string; value: unknown; botId?: string; actorId: string }) {
+  async set(o: {
+    key: string;
+    value: unknown;
+    botId?: string;
+    actorId: string;
+    source?: 'admin' | 'ui';
+  }) {
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`
         insert into app_settings (key, bot_id, value, updated_by)
@@ -49,11 +55,24 @@ export class PgSettingsRepository implements SettingsReader {
         do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`);
       await tx.insert(auditLog).values({
         recruiterId: o.actorId,
-        source: 'admin',
+        source: o.source ?? 'admin',
         action: 'settings:set',
         params: { key: o.key, value: o.value, botId: o.botId ?? null },
       });
     });
     this.cache.clear();
+  }
+
+  /** Semua pengaturan (global + per bot) untuk halaman admin. */
+  async list() {
+    return this.db
+      .select({
+        key: appSettings.key,
+        botId: appSettings.botId,
+        value: appSettings.value,
+        updatedAt: appSettings.updatedAt,
+      })
+      .from(appSettings)
+      .orderBy(asc(appSettings.key), asc(appSettings.botId));
   }
 }

@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client';
 import { contacts, conversations, interviewSlots, invitations, outbox } from '../schema';
 
@@ -21,6 +21,22 @@ export class RecruitmentRepository {
       })
       .returning({ id: interviewSlots.id });
     return row!;
+  }
+
+  /** Slot dengan tanggal (Asia/Jakarta) dalam rentang [dateFrom, dateTo], urut waktu. */
+  async listSlots(o: { dateFrom: string; dateTo: string }) {
+    return this.db
+      .select({
+        id: interviewSlots.id,
+        positionCode: interviewSlots.positionCode,
+        startsAt: interviewSlots.startsAt,
+        location: interviewSlots.location,
+      })
+      .from(interviewSlots)
+      .where(
+        sql`(${interviewSlots.startsAt} at time zone 'Asia/Jakarta')::date between ${o.dateFrom}::date and ${o.dateTo}::date`,
+      )
+      .orderBy(asc(interviewSlots.startsAt));
   }
 
   /**

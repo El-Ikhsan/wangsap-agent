@@ -55,6 +55,13 @@ services:
     build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: mcp-server } }
     deploy: { resources: { limits: { memory: 384m } } }
 
+  # HTTP API untuk dashboard (Hono). Hanya lewat Caddy di /api/*; Swagger mati di production.
+  # Set ADMIN_ALLOWED_ORIGINS=https://<DOMAIN> di .env.production.
+  admin-api:
+    <<: *app
+    build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: admin-api } }
+    deploy: { resources: { limits: { memory: 256m } } }
+
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -64,7 +71,7 @@ services:
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [mcp-server]
+    depends_on: [mcp-server, admin-api]
 
 volumes:
   pgdata:
