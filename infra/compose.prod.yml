@@ -38,7 +38,7 @@ services:
     restart: "no"
     profiles: ["tools"]
     build: { context: .., dockerfile: infra/docker/Dockerfile, args: { APP: worker } }
-    command: ["node", "apps/worker/dist/migrate.js"]
+    command: ["node", "apps/worker/dist/bin/migrate.js"]
 
   wa-gateway:
     <<: *app

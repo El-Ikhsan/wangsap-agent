@@ -7,8 +7,12 @@ import { systemClock } from '@recap/core';
 import { createDb, createRepositories } from '@recap/db';
 import { AutoReplyService, InboundService } from '@recap/services';
 import { PgBoss } from 'pg-boss';
-import { buildClassifier } from './classifier-factory';
-import { type ClassifyJob, classifyMessageHandler } from './jobs/classify-message';
+import { h1ReminderHandler } from './attendance/h1-reminder.handler';
+import { buildClassifier } from './classification/classifier.factory';
+import {
+  type ClassifyJob,
+  classifyMessageHandler,
+} from './classification/classify-message.handler';
 
 const CLASSIFY_QUEUE = 'classify-message';
 const REMINDER_QUEUE = 'send-reminders';
@@ -45,9 +49,9 @@ await boss.work<ClassifyJob>(CLASSIFY_QUEUE, async (jobs) => {
 
 // Pengingat H-1 setiap hari 07:00 WIB.
 await boss.schedule(REMINDER_QUEUE, '0 7 * * *', null, { tz: 'Asia/Jakarta' });
+const remind = h1ReminderHandler({ reminders: repos.attendance.reminders, log });
 await boss.work(REMINDER_QUEUE, async () => {
-  const queued = await repos.attendance.reminders.runH1();
-  log.info({ queued }, 'pengingat H-1 dijadwalkan');
+  await remind();
 });
 
 log.info('worker siap');
