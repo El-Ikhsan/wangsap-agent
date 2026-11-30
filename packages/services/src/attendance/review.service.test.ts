@@ -21,3 +21,20 @@ describe('ReviewService', () => {
     );
   });
 });
+
+describe('ReviewService: data kontak', () => {
+  it('listNeedsReview (MCP) tidak membawa nama/nomor kandidat; reviewQueue (UI) membawa', async () => {
+    const { services } = recordingDeps();
+    const [mcp] = await services.attendance.review.listNeedsReview(recruiterA, 10);
+    assert.deepEqual(Object.keys(mcp ?? {}).sort(), [
+      'invitation_id',
+      'last_message',
+      'position_code',
+      'rsvp_status',
+      'starts_at',
+    ]);
+    const [ui] = await services.attendance.review.reviewQueue(recruiterA, 10);
+    assert.equal(ui?.contact_name, 'Rina');
+    assert.equal(ui?.phone_masked, '+62857****0001');
+  });
+});

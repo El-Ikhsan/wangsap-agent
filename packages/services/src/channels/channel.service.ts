@@ -48,6 +48,9 @@ export function createChannelService(
 
     /** Scope dari Viewer (health:own/all), bukan dari parameter client. */
     botHealth: async (viewer: Viewer) => deps.health.botHealth(ownerScope(viewer, 'health')),
+
+    /** Daftar bot (nomor tersamar) dalam scope health:own/all — halaman Nomor WA & dropdown bot. */
+    listBots: async (viewer: Viewer) => deps.health.listBots(ownerScope(viewer, 'health')),
   };
 }
 

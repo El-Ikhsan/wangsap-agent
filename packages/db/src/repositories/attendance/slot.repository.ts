@@ -1,7 +1,14 @@
-import type { SlotRow, SlotStore } from '@recap/core';
-import { asc, sql } from 'drizzle-orm';
+import type { Position, SlotInvitationCount, SlotRow, SlotStore } from '@recap/core';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../client';
-import { interviewSlots } from '../../schema';
+import { bots, interviewSlots, invitations, positions } from '../../schema';
+
+const slotColumns = {
+  id: interviewSlots.id,
+  positionCode: interviewSlots.positionCode,
+  startsAt: interviewSlots.startsAt,
+  location: interviewSlots.location,
+};
 
 export class SlotRepository implements SlotStore {
   constructor(private readonly db: Db) {}
@@ -25,18 +32,57 @@ export class SlotRepository implements SlotStore {
   }
 
   /** Slot dengan tanggal (Asia/Jakarta) dalam rentang [dateFrom, dateTo], urut waktu. */
-  async listSlots(o: { dateFrom: string; dateTo: string }): Promise<SlotRow[]> {
+  async listSlots(o: {
+    dateFrom: string;
+    dateTo: string;
+    positionCode?: string;
+  }): Promise<SlotRow[]> {
     return this.db
-      .select({
-        id: interviewSlots.id,
-        positionCode: interviewSlots.positionCode,
-        startsAt: interviewSlots.startsAt,
-        location: interviewSlots.location,
-      })
+      .select(slotColumns)
       .from(interviewSlots)
       .where(
-        sql`(${interviewSlots.startsAt} at time zone 'Asia/Jakarta')::date between ${o.dateFrom}::date and ${o.dateTo}::date`,
+        and(
+          sql`(${interviewSlots.startsAt} at time zone 'Asia/Jakarta')::date between ${o.dateFrom}::date and ${o.dateTo}::date`,
+          o.positionCode ? eq(interviewSlots.positionCode, o.positionCode) : undefined,
+        ),
       )
       .orderBy(asc(interviewSlots.startsAt));
+  }
+
+  async getSlot(id: string): Promise<SlotRow | null> {
+    const [row] = await this.db
+      .select(slotColumns)
+      .from(interviewSlots)
+      .where(eq(interviewSlots.id, id));
+    return row ?? null;
+  }
+
+  async listPositions(): Promise<Position[]> {
+    return this.db
+      .select({ code: positions.code, title: positions.title })
+      .from(positions)
+      .orderBy(asc(positions.code));
+  }
+
+  async invitationCounts(
+    slotIds: readonly string[],
+    ownerId: string | null,
+  ): Promise<SlotInvitationCount[]> {
+    if (slotIds.length === 0) return [];
+    return this.db
+      .select({
+        slotId: invitations.slotId,
+        rsvpStatus: invitations.rsvpStatus,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(invitations)
+      .innerJoin(bots, eq(bots.id, invitations.botId))
+      .where(
+        and(
+          inArray(invitations.slotId, [...slotIds]),
+          ownerId ? eq(bots.ownerId, ownerId) : undefined,
+        ),
+      )
+      .groupBy(invitations.slotId, invitations.rsvpStatus);
   }
 }

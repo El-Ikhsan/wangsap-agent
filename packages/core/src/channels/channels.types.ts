@@ -47,3 +47,18 @@ export interface BotHealthRow {
   out_24h: number;
   outbox_failed: number;
 }
+
+/** Ringkasan satu bot untuk halaman Nomor WhatsApp & dropdown (nomor sudah tersamar). */
+export interface BotOverviewRow {
+  id: Uuid;
+  name: string;
+  ownerName: string;
+  /** Nomor aktif/pending terakhir; null bila semua nomor sudah dipensiunkan. */
+  phoneMasked: string | null;
+  status: WaStatus | null;
+  lastConnectedAt: Date | null;
+  lastError: string | null;
+  in24h: number;
+  out24h: number;
+  outboxFailed: number;
+}

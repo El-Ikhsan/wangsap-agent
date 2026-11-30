@@ -59,6 +59,32 @@ export interface SlotRow {
   location: string | null;
 }
 
+/** Posisi yang dibuka (dropdown UI). */
+export interface Position {
+  code: string;
+  title: string;
+}
+
+/** Jumlah undangan satu slot per status RSVP (hanya bot dalam scope viewer). */
+export interface SlotInvitationCount {
+  slotId: Uuid;
+  rsvpStatus: RsvpStatus;
+  count: number;
+}
+
+/** Undangan dalam satu slot — nomor sudah tersamar di repository. */
+export interface SlotInvitationRow {
+  invitationId: Uuid;
+  botId: Uuid;
+  botName: string;
+  contactName: string | null;
+  /** Tersamar; '(LID)' bila nomor tidak diketahui. */
+  phoneMasked: string;
+  rsvpStatus: RsvpStatus;
+  attendanceStatus: AttendanceStatus | null;
+  needsReview: boolean;
+}
+
 /** Undangan yang ditandai needs_review (baris SQL mentah, snake_case). */
 export interface NeedsReviewRow {
   invitation_id: Uuid;
@@ -66,4 +92,8 @@ export interface NeedsReviewRow {
   starts_at: Date;
   rsvp_status: string;
   last_message: string | null;
+  /** Hanya untuk UI recruiter — services membuangnya dari output MCP (jangan kirim ke LLM). */
+  contact_name: string | null;
+  /** Sudah tersamar (maskPhone) di repository; '(LID)' bila nomor tidak diketahui. */
+  phone_masked: string;
 }

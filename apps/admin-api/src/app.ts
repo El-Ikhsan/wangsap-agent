@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { authRoutes } from './access/auth.routes';
 import { invitationRoutes } from './attendance/invitations.routes';
+import { positionRoutes } from './attendance/positions.routes';
 import { reviewRoutes } from './attendance/review.routes';
 import { slotRoutes } from './attendance/slots.routes';
 import { channelRoutes } from './channels/channels.routes';
@@ -47,6 +48,7 @@ export function createApp(deps: AppDeps) {
     .route('/api/recap', recapRoutes(deps))
     .route('/api/review', reviewRoutes(deps))
     .route('/api/slots', slotRoutes(deps))
+    .route('/api/positions', positionRoutes(deps))
     .route('/api/invitations', invitationRoutes(deps))
     .route('/api/channels', channelRoutes(deps))
     .route('/api/settings', settingsRoutes(deps));
@@ -74,5 +76,5 @@ export function createApp(deps: AppDeps) {
   return routes;
 }
 
-/** Tipe untuk Hono RPC client di admin-web (import type saja). */
+/** Tipe untuk Hono RPC client di admin-web: `import type { AppType } from '@recap/admin-api/client'`. */
 export type AppType = ReturnType<typeof createApp>;

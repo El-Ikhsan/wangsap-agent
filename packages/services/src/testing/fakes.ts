@@ -1,8 +1,10 @@
 import {
+  type BotOverviewRow,
   type Clock,
   type RecapDetailRow,
   type RecapRow,
   type SessionRecord,
+  type SlotInvitationRow,
   systemClock,
   type Viewer,
 } from '@recap/core';
@@ -28,7 +30,12 @@ const NOW = new Date('2026-11-30T02:00:00Z');
 export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
   const writes: string[] = [];
   const audits: string[] = [];
-  const scopes: Record<string, (string | null)[]> = { recap: [], review: [], health: [] };
+  const scopes: Record<string, (string | null)[]> = {
+    recap: [],
+    review: [],
+    health: [],
+    invite: [],
+  };
   const botOwner = new Map([
     ['bot-A', 'rA'],
     ['bot-B', 'rB'],
@@ -82,6 +89,10 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           scopes.health?.push(ownerId);
           return [];
         },
+        listBots: async (ownerId) => {
+          scopes.health?.push(ownerId);
+          return [];
+        },
       },
     },
     attendance: {
@@ -104,18 +115,44 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           writes.push(`invite:${o.botId}`);
           return { invitationId: 'inv-new' };
         },
+        listBySlot: async (_slotId, ownerId) => {
+          scopes.invite?.push(ownerId);
+          return [];
+        },
       },
       slots: {
         createSlot: async (o) => {
           writes.push(`slot:${o.createdBy}`);
           return { id: 'slot-1' };
         },
-        listSlots: async () => [],
+        listSlots: async () => [
+          { id: 'slot-1', positionCode: 'A', startsAt: PAST, location: null },
+        ],
+        getSlot: async (id) =>
+          id === 'slot-1' ? { id, positionCode: 'A', startsAt: PAST, location: null } : null,
+        listPositions: async () => [{ code: 'A', title: 'Admin' }],
+        invitationCounts: async (_ids, ownerId) => {
+          scopes.invite?.push(ownerId);
+          return [
+            { slotId: 'slot-1', rsvpStatus: 'confirmed', count: 2 },
+            { slotId: 'slot-1', rsvpStatus: 'invited', count: 1 },
+          ];
+        },
       },
       review: {
         needsReview: async (ownerId) => {
           scopes.review?.push(ownerId);
-          return [];
+          return [
+            {
+              invitation_id: 'inv-A',
+              position_code: 'A',
+              starts_at: PAST,
+              rsvp_status: 'declined',
+              last_message: 'jadi bisa',
+              contact_name: 'Rina',
+              phone_masked: '+62857****0001',
+            },
+          ];
         },
       },
     },
@@ -157,6 +194,8 @@ export interface InMemoryIds {
   botA: string;
   botB: string;
   invA: string;
+  /** Slot berisi invA (bot A) dan satu undangan di bot B. */
+  slot: string;
 }
 
 export type FakeUser = { viewer: Viewer; name: string; email: string; passwordHash: string | null };
@@ -175,6 +214,46 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     [IDS.botB, IDS.recB],
   ]);
   const sessions = new Map<string, { recruiterId: string; expiresAt: Date; lastSeenAt: Date }>();
+  const slot = {
+    id: IDS.slot,
+    positionCode: 'A',
+    startsAt: new Date('2026-11-30T02:00:00Z'),
+    location: 'Kantor Pusat',
+  };
+  const slotInvitations: SlotInvitationRow[] = [
+    {
+      invitationId: IDS.invA,
+      botId: IDS.botA,
+      botName: 'Bot A',
+      contactName: 'Rina',
+      phoneMasked: '+62857****0001',
+      rsvpStatus: 'confirmed',
+      attendanceStatus: null,
+      needsReview: false,
+    },
+    {
+      invitationId: '00000000-0000-4000-8000-0000000001b0',
+      botId: IDS.botB,
+      botName: 'Bot B',
+      contactName: 'Budi',
+      phoneMasked: '+62812****0002',
+      rsvpStatus: 'invited',
+      attendanceStatus: null,
+      needsReview: false,
+    },
+  ];
+  const bots: BotOverviewRow[] = [IDS.botA, IDS.botB].map((id, n) => ({
+    id,
+    name: n === 0 ? 'Bot A' : 'Bot B',
+    ownerName: n === 0 ? 'Rec A' : 'Rec B',
+    phoneMasked: `+62811****000${n}`,
+    status: 'active',
+    lastConnectedAt: null,
+    lastError: null,
+    in24h: 0,
+    out24h: 0,
+    outboxFailed: 0,
+  }));
   const recapRows: (RecapRow & { botId: string; ownerId: string })[] = [
     {
       interviewDate: '2026-12-02',
@@ -259,7 +338,10 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         createBot: async () => ({ botId: 'x', waAccountId: 'y' }),
         moveToNumber: async () => ({ oldWaAccountId: 'old', newWaAccountId: 'new' }),
       },
-      health: { botHealth: async () => [] },
+      health: {
+        botHealth: async () => [],
+        listBots: async (ownerId) => bots.filter((b) => !ownerId || botOwner.get(b.id) === ownerId),
+      },
     },
     attendance: {
       invitations: {
@@ -277,10 +359,26 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         findActive: async () => null,
         markNeedsReview: async () => {},
         invite: async () => ({ invitationId: 'inv-new' }),
+        listBySlot: async (slotId, ownerId) =>
+          slotId === IDS.slot
+            ? slotInvitations.filter((i) => !ownerId || botOwner.get(i.botId) === ownerId)
+            : [],
       },
       slots: {
         createSlot: async () => ({ id: 'slot-1' }),
-        listSlots: async () => [],
+        listSlots: async (r) =>
+          r.positionCode && r.positionCode !== slot.positionCode ? [] : [slot],
+        getSlot: async (id) => (id === IDS.slot ? slot : null),
+        listPositions: async () => [
+          { code: 'A', title: 'Admin Gudang' },
+          { code: 'B', title: 'Kurir' },
+        ],
+        invitationCounts: async (ids, ownerId) =>
+          ids.includes(IDS.slot)
+            ? slotInvitations
+                .filter((i) => !ownerId || botOwner.get(i.botId) === ownerId)
+                .map((i) => ({ slotId: IDS.slot, rsvpStatus: i.rsvpStatus, count: 1 }))
+            : [],
       },
       review: { needsReview: async () => [] },
     },

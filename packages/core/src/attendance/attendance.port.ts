@@ -4,7 +4,10 @@ import type {
   Invitation,
   InvitationSummary,
   NeedsReviewRow,
+  Position,
   RsvpChange,
+  SlotInvitationCount,
+  SlotInvitationRow,
   SlotRow,
 } from './attendance.types';
 
@@ -44,6 +47,8 @@ export interface InvitationStore {
       location: string | null;
     }) => string;
   }): Promise<{ invitationId: Uuid }>;
+  /** Undangan dalam satu slot; ownerId null = semua bot. */
+  listBySlot(slotId: Uuid, ownerId: Uuid | null): Promise<SlotInvitationRow[]>;
 }
 
 /** Port: slot interview. */
@@ -55,7 +60,11 @@ export interface SlotStore {
     createdBy?: Uuid;
   }): Promise<{ id: Uuid }>;
   /** Slot dengan tanggal (Asia/Jakarta) dalam rentang [dateFrom, dateTo], urut waktu. */
-  listSlots(o: { dateFrom: string; dateTo: string }): Promise<SlotRow[]>;
+  listSlots(o: { dateFrom: string; dateTo: string; positionCode?: string }): Promise<SlotRow[]>;
+  getSlot(id: Uuid): Promise<SlotRow | null>;
+  listPositions(): Promise<Position[]>;
+  /** Jumlah undangan per slot & status; ownerId null = semua bot. */
+  invitationCounts(slotIds: readonly Uuid[], ownerId: Uuid | null): Promise<SlotInvitationCount[]>;
 }
 
 /** Port: antrean review manual. ownerId null = semua bot. */

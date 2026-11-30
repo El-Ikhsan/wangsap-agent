@@ -1,5 +1,5 @@
 import type { Uuid } from '../shared';
-import type { BotHealthRow, LiveAccount } from './channels.types';
+import type { BotHealthRow, BotOverviewRow, LiveAccount } from './channels.types';
 
 /** Port: bot & nomor WA (diimplementasikan packages/db). */
 export interface ChannelStore {
@@ -37,4 +37,6 @@ export interface WaAuthStore {
 /** Port: kesehatan nomor. ownerId null = semua bot. */
 export interface ChannelHealthStore {
   botHealth(ownerId: Uuid | null): Promise<BotHealthRow[]>;
+  /** Daftar bot beserta nomor & statistik; ownerId null = semua bot. */
+  listBots(ownerId: Uuid | null): Promise<BotOverviewRow[]>;
 }

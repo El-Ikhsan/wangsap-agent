@@ -18,6 +18,8 @@ const ReviewItem = z.object({
   starts_at: z.string().openapi({ format: 'date-time' }),
   rsvp_status: z.string(),
   last_message: z.string().nullable(),
+  contact_name: z.string().nullable(),
+  phone_masked: z.string().openapi({ example: '+62857****0001' }),
 });
 
 const Decision = z
@@ -47,7 +49,7 @@ export const reviewRoutes = (deps: AppDeps) =>
         },
       }),
       async (c) => {
-        const rows = await deps.services.attendance.review.listNeedsReview(
+        const rows = await deps.services.attendance.review.reviewQueue(
           c.get('session').viewer,
           c.req.valid('query').limit,
         );
@@ -59,6 +61,8 @@ export const reviewRoutes = (deps: AppDeps) =>
               starts_at: iso(new Date(r.starts_at)),
               rsvp_status: r.rsvp_status,
               last_message: r.last_message,
+              contact_name: r.contact_name,
+              phone_masked: r.phone_masked,
             })),
           },
           200,

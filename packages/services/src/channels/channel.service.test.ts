@@ -32,3 +32,12 @@ describe('ChannelService', () => {
     assert.deepEqual(scopes.health, ['rA', null]);
   });
 });
+
+describe('ChannelService: daftar bot', () => {
+  it('scope listBots mengikuti izin health', async () => {
+    const { services, scopes } = recordingDeps();
+    await services.channels.channels.listBots(recruiterA);
+    await services.channels.channels.listBots(admin);
+    assert.deepEqual(scopes.health, ['rA', null]);
+  });
+});

@@ -1,4 +1,11 @@
-import type { Invitation, InvitationStore, InvitationSummary, RsvpChange } from '@recap/core';
+import {
+  type Invitation,
+  type InvitationStore,
+  type InvitationSummary,
+  maskPhone,
+  type RsvpChange,
+  type SlotInvitationRow,
+} from '@recap/core';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { Db } from '../../client';
 import {
@@ -197,5 +204,29 @@ export class InvitationRepository implements InvitationStore {
       });
       return { invitationId: inv!.id };
     });
+  }
+
+  /** Undangan dalam satu slot (nomor tersamar); ownerId null = semua bot. */
+  async listBySlot(slotId: string, ownerId: string | null): Promise<SlotInvitationRow[]> {
+    const rows = await this.db
+      .select({
+        invitationId: invitations.id,
+        botId: invitations.botId,
+        botName: bots.name,
+        contactName: contacts.name,
+        phoneE164: contacts.phoneE164,
+        rsvpStatus: invitations.rsvpStatus,
+        attendanceStatus: invitations.attendanceStatus,
+        needsReview: invitations.needsReview,
+      })
+      .from(invitations)
+      .innerJoin(bots, eq(bots.id, invitations.botId))
+      .innerJoin(contacts, eq(contacts.id, invitations.contactId))
+      .where(and(eq(invitations.slotId, slotId), ownerId ? eq(bots.ownerId, ownerId) : undefined))
+      .orderBy(asc(contacts.name), asc(invitations.createdAt));
+    return rows.map(({ phoneE164, ...r }) => ({
+      ...r,
+      phoneMasked: phoneE164 ? maskPhone(phoneE164) : '(LID)',
+    }));
   }
 }

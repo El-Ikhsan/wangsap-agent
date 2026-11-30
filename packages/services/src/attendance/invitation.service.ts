@@ -7,7 +7,9 @@ import {
   type InvitationStore,
   invitationMessage,
   maskPhone,
+  ownerScope,
   PermissionDeniedError,
+  RSVP_STATUSES,
   type RsvpStatus,
   type SlotStore,
   type Viewer,
@@ -51,10 +53,43 @@ export function createInvitationService(
       return slot;
     },
 
-    /** Slot interview (belum terikat bot) — untuk yang berhak mengundang. */
-    async listSlots(viewer: Viewer, range: { dateFrom: string; dateTo: string }) {
-      if (!hasScope(viewer, 'invite')) throw new PermissionDeniedError('invite');
-      return deps.slots.listSlots(range);
+    /**
+     * Slot interview (belum terikat bot) — untuk yang berhak mengundang.
+     * `counts` = jumlah undangan per status RSVP, hanya undangan di bot dalam scope viewer.
+     */
+    async listSlots(
+      viewer: Viewer,
+      range: { dateFrom: string; dateTo: string; positionCode?: string },
+    ) {
+      const ownerId = ownerScope(viewer, 'invite');
+      const slots = await deps.slots.listSlots(range);
+      const counts = await deps.slots.invitationCounts(
+        slots.map((s) => s.id),
+        ownerId,
+      );
+      return slots.map((s) => {
+        const c = Object.fromEntries(RSVP_STATUSES.map((st) => [st, 0])) as Record<
+          RsvpStatus,
+          number
+        >;
+        for (const r of counts) if (r.slotId === s.id) c[r.rsvpStatus] += r.count;
+        return { ...s, counts: c };
+      });
+    },
+
+    /** Satu slot + undangannya (hanya bot dalam scope invite viewer). */
+    async slotInvitations(viewer: Viewer, slotId: string) {
+      const ownerId = ownerScope(viewer, 'invite');
+      const slot = await deps.slots.getSlot(slotId);
+      if (!slot) throw new NotFoundError('slot tidak ditemukan');
+      return { slot, invitations: await deps.invitations.listBySlot(slotId, ownerId) };
+    },
+
+    /** Daftar posisi (dropdown) — untuk siapa pun yang bisa melihat rekap atau mengundang. */
+    async listPositions(viewer: Viewer) {
+      if (!hasScope(viewer, 'invite') && !hasScope(viewer, 'recap'))
+        throw new PermissionDeniedError('invite');
+      return deps.slots.listPositions();
     },
 
     async invite(

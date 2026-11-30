@@ -109,3 +109,41 @@ describe('InvitationService: validasi & audit', () => {
     assert.deepEqual(audits, []);
   });
 });
+
+describe('InvitationService: baca slot', () => {
+  it('listSlots menjumlah undangan per status dalam scope viewer', async () => {
+    const { services, scopes } = recordingDeps();
+    const [slot] = await services.attendance.invitations.listSlots(recruiterA, {
+      dateFrom: '2026-11-01',
+      dateTo: '2026-11-30',
+    });
+    assert.deepEqual(slot?.counts, {
+      invited: 1,
+      confirmed: 2,
+      declined: 0,
+      reschedule_requested: 0,
+      no_response: 0,
+    });
+    await services.attendance.invitations.listSlots(admin, {
+      dateFrom: '2026-11-01',
+      dateTo: '2026-11-30',
+    });
+    assert.deepEqual(scopes.invite, ['rA', null]);
+  });
+
+  it('slotInvitations: scope pemilik, slot tak dikenal → NotFound, supervisor → ditolak', async () => {
+    const { services, scopes } = recordingDeps();
+    const inv = services.attendance.invitations;
+    await inv.slotInvitations(recruiterB, 'slot-1');
+    assert.deepEqual(scopes.invite, ['rB']);
+    await assert.rejects(inv.slotInvitations(admin, 'slot-x'), NotFoundError);
+    await assert.rejects(inv.slotInvitations(supervisor, 'slot-1'), PermissionDeniedError);
+  });
+
+  it('listPositions boleh untuk semua role yang bisa melihat rekap/mengundang', async () => {
+    const { services } = recordingDeps();
+    for (const v of [recruiterA, admin, supervisor]) {
+      assert.equal((await services.attendance.invitations.listPositions(v)).length, 1);
+    }
+  });
+});
