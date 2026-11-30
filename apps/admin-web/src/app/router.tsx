@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 import { LoginPage } from '@/access/login.page';
+import { AttendancePage } from '@/attendance/attendance.page';
 import { ReviewPage } from '@/attendance/review.page';
+import { SlotDetailPage } from '@/attendance/slot-detail.page';
+import { SlotsPage } from '@/attendance/slots.page';
 import { OverviewPage } from '@/recap/overview.page';
 import { RecapPage } from '@/recap/recap.page';
 import { AuthGuard, RequirePermission } from './auth-guard.component';
@@ -27,9 +30,15 @@ export const routes: RouteObject[] = [
       { index: true, element: guarded(NAV.overview, <OverviewPage />) },
       { path: 'recap', element: guarded(NAV.recap, <RecapPage />) },
       { path: 'review', element: guarded(NAV.review, <ReviewPage />) },
+      { path: 'slots', element: guarded(NAV.slots, <SlotsPage />) },
+      { path: 'slots/:id', element: guarded(NAV.slots, <SlotDetailPage />) },
       {
-        path: 'slots',
-        element: guarded(NAV.slots, <ComingSoonPage title="Jadwal & Undangan" />),
+        path: 'slots/:id/attendance',
+        element: (
+          <RequirePermission any={['attendance:own', 'attendance:all']}>
+            <AttendancePage />
+          </RequirePermission>
+        ),
       },
       {
         path: 'channels',

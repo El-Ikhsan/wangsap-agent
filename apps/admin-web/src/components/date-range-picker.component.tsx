@@ -6,14 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatYmd } from '@/lib/format';
-
-/** "YYYY-MM-DD" ↔ Date lokal (hanya tanggal kalender; tidak ada konversi zona). */
-const toDate = (ymd: string) => {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
-};
-const toYmd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+import { ymdToDate as toDate, dateToYmd as toYmd } from './date-picker.component';
 
 /** Pemilih rentang tanggal (shadcn Calendar / react-day-picker). */
 export function DateRangePicker(props: {
