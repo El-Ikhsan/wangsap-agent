@@ -1,8 +1,15 @@
+import type { Role } from '@recap/core';
+
 /**
  * Nilai status disimpan sebagai text + CHECK (bukan pgEnum) supaya menambah nilai
  * cukup dengan migrasi biasa. Konstanta ini dipakai untuk CHECK dan untuk tipe TS.
  */
-export const ROLES = ['recruiter', 'admin'] as const;
+export const ROLES = ['recruiter', 'admin', 'supervisor'] as const satisfies readonly Role[];
+/** Gagal compile bila ada Role di core yang belum masuk ROLES (CHECK di DB). */
+export type RolesCoverCoreRoles =
+  Exclude<Role, (typeof ROLES)[number]> extends never ? true : never;
+const _rolesCoverCore: RolesCoverCoreRoles = true;
+void _rolesCoverCore;
 export const PROVIDERS = ['baileys', 'cloud_api'] as const;
 export const WA_STATUSES = ['pending_qr', 'active', 'banned', 'retired'] as const;
 export const CONVERSATION_STATES = ['open', 'escalated', 'closed'] as const;

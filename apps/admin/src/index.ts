@@ -79,12 +79,14 @@ program
   .requiredOption('--slot <uuid>')
   .requiredOption('--phone <phone>')
   .option('--name <name>')
+  .requiredOption('--by <email>', 'email recruiter pemilik bot (atau admin)')
   .action(
-    run((o: { bot: string; slot: string; phone: string; name?: string }) =>
+    run((o: { bot: string; slot: string; phone: string; name?: string; by: string }) =>
       cmd.invite({
         botId: o.bot,
         slotId: o.slot,
         phone: o.phone,
+        actorEmail: o.by,
         ...(o.name ? { name: o.name } : {}),
       }),
     ),

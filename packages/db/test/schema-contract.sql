@@ -43,6 +43,12 @@ select pg_temp.expect_fail('status wa_accounts terbatas',
   format($q$update wa_accounts set status = 'hidup' where id = %L$q$, (select v from _ids where k='wa')),
   '23514');
 
+-- Role yang sah = ROLES di skema (recruiter, admin, supervisor); selain itu ditolak.
+insert into recruiters (name, email, role) values ('S', 'contract-sup@test', 'supervisor');
+select pg_temp.expect_fail('role recruiter terbatas',
+  $q$insert into recruiters (name, email, role) values ('X', 'contract-x@test', 'owner')$q$,
+  '23514');
+
 select pg_temp.expect_fail('kontak wajib punya nomor atau LID',
   $q$insert into contacts (name) values ('tanpa identitas')$q$, '23514');
 

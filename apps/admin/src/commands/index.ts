@@ -1,8 +1,13 @@
 import {
+  assertCan,
+  assertCanActOn,
   canRecordAttendance,
   decideRsvpTransition,
+  hasScope,
   invitationMessage,
   normalizePhone,
+  type Permission,
+  PermissionDeniedError,
   type RsvpStatus,
   systemClock,
   type Viewer,
@@ -19,11 +24,18 @@ export function adminCommands(repos: Repositories) {
     if (!p) throw new Error(`nomor tidak valid: ${raw}`);
     return p;
   };
-  const actor = async (email: string, needAdmin = false): Promise<Viewer> => {
+  /** Cari viewer dari email; bila `permission` diberikan, viewer wajib memilikinya. */
+  const actor = async (email: string, permission?: Permission): Promise<Viewer> => {
     const v = await repos.recruiters.findViewerByEmail(email);
     if (!v) throw new Error(`recruiter ${email} tidak ditemukan`);
-    if (needAdmin && v.role !== 'admin') throw new Error('perintah ini khusus admin');
+    if (permission) assertCan(v, permission);
     return v;
+  };
+  /** Pemilik bot dari undangan; keputusan boleh/tidak tetap di core. */
+  const invitationOwner = async (invitationId: string) => {
+    const ownerId = await repos.invitations.ownerOf(invitationId);
+    if (!ownerId) throw new Error('undangan tidak ditemukan');
+    return ownerId;
   };
 
   return {
@@ -42,7 +54,7 @@ export function adminCommands(repos: Repositories) {
       reason: 'banned' | 'retired';
       actorEmail: string;
     }) {
-      const a = await actor(o.actorEmail, true);
+      const a = await actor(o.actorEmail, 'channel:manage');
       return repos.channels.moveToNumber({
         botId: o.botId,
         phoneE164: phoneOrThrow(o.phone),
@@ -53,6 +65,8 @@ export function adminCommands(repos: Repositories) {
 
     async createSlot(o: { position: string; at: string; location?: string; actorEmail: string }) {
       const a = await actor(o.actorEmail);
+      // Slot belum terikat bot: cukup punya hak undang (own/all).
+      if (!hasScope(a, 'invite')) throw new PermissionDeniedError('invite');
       const startsAt = new Date(o.at);
       if (Number.isNaN(startsAt.getTime()))
         throw new Error('format --at tidak valid (ISO dengan zona, mis. +07:00)');
@@ -64,7 +78,17 @@ export function adminCommands(repos: Repositories) {
       });
     },
 
-    async invite(o: { botId: string; slotId: string; phone: string; name?: string }) {
+    async invite(o: {
+      botId: string;
+      slotId: string;
+      phone: string;
+      name?: string;
+      actorEmail: string;
+    }) {
+      const a = await actor(o.actorEmail);
+      const ownerId = await repos.channels.ownerOf(o.botId);
+      if (!ownerId) throw new Error(`bot ${o.botId} tidak ditemukan`);
+      assertCanActOn(a, 'invite', ownerId);
       return repos.recruitment.invite({
         botId: o.botId,
         slotId: o.slotId,
@@ -80,6 +104,7 @@ export function adminCommands(repos: Repositories) {
       actorEmail: string;
     }) {
       const a = await actor(o.actorEmail);
+      assertCanActOn(a, 'attendance', await invitationOwner(o.invitationId));
       const inv = await repos.invitations.getById(o.invitationId);
       if (!inv) throw new Error('undangan tidak ditemukan');
       if (!canRecordAttendance(inv.startsAt, systemClock.now())) {
@@ -101,6 +126,8 @@ export function adminCommands(repos: Repositories) {
       reason?: string;
     }) {
       const a = await actor(o.actorEmail);
+      // Override RSVP = keputusan review (needs_review) → izin review.
+      assertCanActOn(a, 'review', await invitationOwner(o.invitationId));
       const inv = await repos.invitations.getById(o.invitationId);
       if (!inv) throw new Error('undangan tidak ditemukan');
       const recruiterActor = {
@@ -119,7 +146,7 @@ export function adminCommands(repos: Repositories) {
     },
 
     async setSetting(o: { key: string; value: string; botId?: string; actorEmail: string }) {
-      const a = await actor(o.actorEmail, true);
+      const a = await actor(o.actorEmail, 'settings:manage');
       let value: unknown;
       try {
         value = JSON.parse(o.value);

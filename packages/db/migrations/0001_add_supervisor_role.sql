@@ -1,0 +1,2 @@
+ALTER TABLE "recruiters" DROP CONSTRAINT "recruiters_role_check";--> statement-breakpoint
+ALTER TABLE "recruiters" ADD CONSTRAINT "recruiters_role_check" CHECK (role in ('recruiter', 'admin', 'supervisor'));

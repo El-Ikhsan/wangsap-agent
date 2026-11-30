@@ -8,5 +8,6 @@ export * from './classification/rule-classifier';
 export * from './recap/recap.service';
 export * from './recruitment/messages';
 export * from './settings/settings';
+export * from './shared/permissions';
 export * from './shared/phone';
 export * from './shared/types';

@@ -8,6 +8,13 @@
       "when": 1796014302451,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796014629744,
+      "tag": "0001_add_supervisor_role",
+      "breakpoints": true
     }
   ]
 }

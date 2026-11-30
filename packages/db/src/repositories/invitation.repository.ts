@@ -1,7 +1,7 @@
 import type { Invitation, InvitationRepository, RsvpChange } from '@recap/core';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Db } from '../client';
-import { interviewSlots, invitationEvents, invitations } from '../schema';
+import { bots, interviewSlots, invitationEvents, invitations } from '../schema';
 
 export class OptimisticLockError extends Error {}
 
@@ -51,6 +51,16 @@ export class PgInvitationRepository implements InvitationRepository {
       .innerJoin(interviewSlots, eq(interviewSlots.id, invitations.slotId))
       .where(eq(invitations.id, id));
     return row ?? null;
+  }
+
+  /** Pemilik bot dari undangan; null bila undangan tidak ada. */
+  async ownerOf(invitationId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ ownerId: bots.ownerId })
+      .from(invitations)
+      .innerJoin(bots, eq(bots.id, invitations.botId))
+      .where(eq(invitations.id, invitationId));
+    return row?.ownerId ?? null;
   }
 
   async applyRsvpChange(c: RsvpChange): Promise<void> {

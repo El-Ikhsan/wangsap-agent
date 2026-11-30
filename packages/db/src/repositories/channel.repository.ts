@@ -28,6 +28,15 @@ export class ChannelRepository {
       .where(eq(waAccounts.id, waAccountId));
   }
 
+  /** Pemilik bot; null bila bot tidak ada. Keputusan izin tetap di core (canActOn). */
+  async ownerOf(botId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ ownerId: bots.ownerId })
+      .from(bots)
+      .where(eq(bots.id, botId));
+    return row?.ownerId ?? null;
+  }
+
   async createBot(o: { name: string; ownerId: string; phoneE164: string }) {
     return this.db.transaction(async (tx) => {
       const [bot] = await tx

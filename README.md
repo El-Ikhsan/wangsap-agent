@@ -135,7 +135,7 @@ bun run dev                  # QR muncul di terminal gateway → scan dari HP uj
 
 ```bash
 bun run admin slot:create --position A --at 2026-12-03T09:00:00+07:00 --location "Kantor Cikarang" --by admin@example.com
-bun run admin invite --bot <bot_id> --slot <slot_id> --phone 0857xxxxxxx --name "Rina"
+bun run admin invite --bot <bot_id> --slot <slot_id> --phone 0857xxxxxxx --name "Rina" --by admin@example.com
 # Balas dari HP kandidat uji: "siap kak" → cek tabel invitations: rsvp_status = confirmed
 ```
 
