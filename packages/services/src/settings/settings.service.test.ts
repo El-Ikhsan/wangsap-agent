@@ -7,17 +7,17 @@ import { recordingDeps, VIEWERS } from '../testing/fakes';
 const { recruiterA, admin, supervisor } = VIEWERS;
 
 describe('SettingsService', () => {
-  it('settings:set butuh settings:manage; nilai JSON di-parse', async () => {
+  it('settings:set butuh settings:manage; kunci & tipe nilai divalidasi', async () => {
     const { services, writes } = recordingDeps();
     const commands = services.settings.settings;
     await assert.rejects(
-      commands.setSetting(recruiterA, { key: 'llm.enabled', value: 'true' }),
+      commands.setSettingValue(recruiterA, { key: 'llm.enabled', value: true }),
       PermissionDeniedError,
     );
-    await commands.setSetting(admin, { key: 'llm.enabled', value: 'true' });
-    await commands.setSetting(admin, { key: 'classifier.min_confidence', value: '0.85' });
+    await commands.setSettingValue(admin, { key: 'llm.enabled', value: true });
+    await commands.setSettingValue(admin, { key: 'classifier.min_confidence', value: 0.85 });
     await assert.rejects(
-      commands.setSetting(admin, { key: 'greeting', value: 'halo' }),
+      commands.setSettingValue(admin, { key: 'greeting', value: 'halo' }),
       ValidationError,
     );
     await assert.rejects(
@@ -33,7 +33,7 @@ describe('SettingsService', () => {
   it('supervisor tidak bisa mengubah pengaturan', async () => {
     const { services, writes } = recordingDeps();
     await assert.rejects(
-      services.settings.settings.setSetting(supervisor, { key: 'llm.enabled', value: 'true' }),
+      services.settings.settings.setSettingValue(supervisor, { key: 'llm.enabled', value: true }),
       PermissionDeniedError,
     );
     assert.deepEqual(writes, []);

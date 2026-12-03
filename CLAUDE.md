@@ -14,14 +14,14 @@ bun run test                # unit test (node:test via tsx)
 bun run db:generate --name <nama>   # setelah ubah packages/db/src/schema → migrasi baru
 bun run db:migrate          # terapkan migrasi
 bun run db:test             # uji kontrak skema (harus "SEMUA LOLOS")
-bun run admin <perintah>    # CLI admin
+bun run admin --help        # CLI darurat: bootstrap admin & pemulihan akses (lainnya lewat Admin UI)
 bun run docs:tree           # tulis ulang docs/STRUKTUR.md
 ```
 
 ## Modul (nama SAMA di setiap lapisan)
 
 `access` (recruiter, role, izin, sesi, audit) · `channels` (bot, nomor WA, auth state, kesehatan, migrasi nomor) ·
-`messaging` (kontak, percakapan, pesan, outbox, template, auto-reply) · `attendance` (slot, undangan, RSVP,
+`messaging` (kontak, percakapan, pesan, outbox, FAQ, asisten, kotak masuk) · `attendance` (slot, undangan, RSVP,
 kehadiran, pengingat H-1, review) · `classification` (port & rantai klasifier) · `recap` (rekap, ekspor) ·
 `settings` (`app_settings`) · `shared` (utilitas tanpa domain: telepon, teks, jam, id, error).
 
@@ -48,7 +48,14 @@ Lokasi: `core/src/<modul>/`, `db/src/schema/<modul>.schema.ts`, `db/src/reposito
 - Satu app tidak boleh mengimpor app lain; kode bersama → `packages/`.
 - Port palsu tes: `@recap/services/testing` — hanya dari `*.test.ts` / `src/testing/`.
 - Operasi berisiko (migrasi nomor, ubah pengaturan, ubah status) **tidak boleh** diekspos sebagai tool MCP.
+- Operasi admin sehari-hari lewat **Admin UI** (ADR-17). CLI (`apps/admin`) hanya untuk bootstrap admin
+  pertama, pemulihan password/sesi, dan `seed:dev` — jangan menambah perintah CLI untuk fitur baru.
+- QR WhatsApp **tidak** dicetak ke terminal: gateway menyimpannya di `wa_accounts.qr_code` dan Admin UI
+  menampilkannya (hanya admin & pemilik bot). Gateway menyamakan channel dengan DB tiap ±5 detik.
 - Semua pesan keluar WhatsApp **hanya** lewat tabel `outbox` (`OutboxRepository` / port `OutboxStore`).
+- Asisten (ADR-18): jawab hanya dari profil, FAQ (`reply_templates`, acuan isi — ditulis ulang LLM) & data
+  jadwal; selain itu eskalasi + pesan tunggu. Chat dibuka (read receipt) & "mengetik" sebelum membalas.
+  Tidak boleh mengaku manusia. Satu akun = satu bot WhatsApp.
 - Perubahan status RSVP **hanya** lewat `decideRsvpTransition()` di core. Kehadiran (attended/no_show) hanya diisi recruiter.
 - Cek izin dengan `can(viewer, permission)` dari core — jangan menulis `role === 'admin'` di mana pun.
 
@@ -77,6 +84,7 @@ Nama file `kebab-case.<peran>.ts` (dijaga `bun run names`):
 | `.constants.ts`                                                                                                | konstanta (kunci setting)                     | core     |
 | `.templates.ts`                                                                                                | pembentuk teks ke kandidat                    | core     |
 | `.classifier.ts`                                                                                               | implementasi `IntentClassifier`               | core, ai |
+| `.responder.ts`                                                                                                | implementasi `AgentResponder` (LLM asisten)   | ai       |
 | `.service.ts`                                                                                                  | use case                                      | services |
 | `.schema.ts`                                                                                                   | tabel/view Drizzle                            | db       |
 | `.repository.ts`                                                                                               | implementasi port (termasuk query baca)       | db       |
@@ -89,7 +97,8 @@ Tidak boleh ada dua file bernama sama dalam satu paket. Nama kelas tanpa prefiks
 
 - Identifier bahasa Inggris; komentar, log operator, dan teks ke kandidat bahasa Indonesia.
 - Nomor telepon selalu lewat `normalizePhone()` (E.164) dan ditampilkan dengan `maskPhone()`.
-- Jangan log isi pesan/nomor lengkap. Jangan kirim nama/nomor kandidat ke LLM.
+- Jangan log isi pesan/nomor lengkap. **Nomor** kandidat tidak pernah dikirim ke LLM; nama & isi chat boleh
+  untuk asisten (ADR-18).
 - Validasi input dengan zod. Tidak ada `any` (Biome `noExplicitAny: error`).
 - Test: `node:test` + `node:assert/strict`, file `*.test.ts` di sebelah kodenya.
 - Saat ragu soal API library, **baca file `.d.ts` di `node_modules`**, jangan menebak dari ingatan.
@@ -97,5 +106,7 @@ Tidak boleh ada dua file bernama sama dalam satu paket. Nama kelas tanpa prefiks
 ## Larangan
 
 - Jangan commit `.env`, data kandidat, atau file di `ml/**/data/`.
-- Jangan menjalankan `wa-gateway` lebih dari satu instance untuk nomor yang sama.
+- Jangan menjalankan `wa-gateway` lebih dari satu instance untuk nomor yang sama. Dijaga port health
+  (dipakai paling awal) + `GatewayLock` (advisory lock Postgres) sebelum koneksi WhatsApp dibuka —
+  jangan dilewati, dipindah urutannya, atau dihapus.
 - Jangan menambah layanan infrastruktur baru (Redis, dll.) tanpa persetujuan.

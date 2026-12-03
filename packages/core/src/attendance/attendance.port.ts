@@ -63,6 +63,8 @@ export interface SlotStore {
   listSlots(o: { dateFrom: string; dateTo: string; positionCode?: string }): Promise<SlotRow[]>;
   getSlot(id: Uuid): Promise<SlotRow | null>;
   listPositions(): Promise<Position[]>;
+  /** Tambah posisi baru, atau ubah judul bila kode sudah ada. */
+  upsertPosition(p: Position): Promise<void>;
   /** Jumlah undangan per slot & status; ownerId null = semua bot. */
   invitationCounts(slotIds: readonly Uuid[], ownerId: Uuid | null): Promise<SlotInvitationCount[]>;
 }

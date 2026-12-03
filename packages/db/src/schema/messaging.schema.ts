@@ -45,6 +45,8 @@ export const conversations = pgTable(
       .references(() => contacts.id),
     state: text('state').$type<(typeof CONVERSATION_STATES)[number]>().notNull().default('open'),
     escalatedReason: text('escalated_reason'),
+    /** Awal eskalasi yang sedang menunggu recruiter (pesan tunggu dikirim sekali per eskalasi). */
+    escalatedAt: tstz('escalated_at'),
     lastInboundAt: tstz('last_inbound_at'),
     lastOutboundAt: tstz('last_outbound_at'),
   },
@@ -115,10 +117,13 @@ export const replyTemplates = pgTable(
   'reply_templates',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    key: text('key').notNull(), // 'lokasi', 'jam', ...
+    key: text('key').notNull(), // judul singkat FAQ: 'lokasi', 'jam', ...
     botId: uuid('bot_id').references(() => bots.id), // null = global
     keywords: text('keywords').array().notNull().default(ddl(`'{}'`)),
-    body: text('body').notNull(), // boleh berisi {{slot.location}} dsb.
+    body: text('body').notNull(), // jawaban; boleh berisi {{slot.location}} dsb.
+    /** Contoh pertanyaan kandidat (membantu asisten LLM mengenali maksud). */
+    question: text('question'),
+    updatedAt: tstz('updated_at').notNull().defaultNow(),
   },
   () => [
     uniqueIndex('reply_templates_key_scope').on(

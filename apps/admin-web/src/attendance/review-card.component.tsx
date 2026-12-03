@@ -1,5 +1,6 @@
 import { decideRsvpTransition, type RsvpStatus } from '@recap/core';
-import { CalendarClock, MessageSquareQuote } from 'lucide-react';
+import { CalendarClock, MessageSquareQuote, MessagesSquare } from 'lucide-react';
+import { Link } from 'react-router';
 import { RSVP_LABEL, StatusBadge } from '@/components/status-badge.component';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
@@ -60,6 +61,13 @@ export function ReviewCard(props: {
             {item.last_message ?? '(tidak ada pesan teks)'}
           </blockquote>
         </figure>
+        {item.conversation_id && (
+          <Button asChild variant="link" className="mt-1 h-auto px-0">
+            <Link to={`/conversations/${item.conversation_id}`}>
+              <MessagesSquare aria-hidden /> Buka chat & balas
+            </Link>
+          </Button>
+        )}
       </CardContent>
       <CardFooter className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {REVIEW_ACTIONS.map((a) => {

@@ -3,6 +3,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { authRoutes } from './access/auth.routes';
+import { userRoutes } from './access/users.routes';
 import { invitationRoutes } from './attendance/invitations.routes';
 import { positionRoutes } from './attendance/positions.routes';
 import { reviewRoutes } from './attendance/review.routes';
@@ -12,6 +13,8 @@ import type { AppDeps, AppEnv } from './http/context.types';
 import { csrf } from './http/csrf.middleware';
 import { ApiError, errorJson, onError, validationHook } from './http/error.middleware';
 import { session, sessionCookieName } from './http/session.middleware';
+import { assistantRoutes } from './messaging/assistant.routes';
+import { conversationRoutes } from './messaging/conversations.routes';
 import { recapRoutes } from './recap/recap.routes';
 import { settingsRoutes } from './settings/settings.routes';
 
@@ -51,7 +54,10 @@ export function createApp(deps: AppDeps) {
     .route('/api/positions', positionRoutes(deps))
     .route('/api/invitations', invitationRoutes(deps))
     .route('/api/channels', channelRoutes(deps))
-    .route('/api/settings', settingsRoutes(deps));
+    .route('/api/settings', settingsRoutes(deps))
+    .route('/api/users', userRoutes(deps))
+    .route('/api/assistant', assistantRoutes(deps))
+    .route('/api/conversations', conversationRoutes(deps));
 
   if (deps.config.nodeEnv !== 'production') {
     app.openAPIRegistry.registerComponent('securitySchemes', 'cookieAuth', {

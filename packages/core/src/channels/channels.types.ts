@@ -5,10 +5,17 @@ export interface InboundEvent {
   waAccountId: Uuid;
   waMessageId: string;
   fromJid: string;
+  /**
+   * JID alternatif lawan bicara. WhatsApp kini sering mengirim dari alamat LID (`…@lid`) dan menaruh
+   * JID nomor telepon (`…@s.whatsapp.net`) di sini — atau sebaliknya.
+   */
+  altJid?: string | null;
   /** Pesan yang diketik recruiter langsung dari HP (fromMe). */
   fromMe: boolean;
   type: 'text' | 'image' | 'document' | 'audio' | 'location' | 'sticker' | 'other';
   text: string | null;
+  /** Nama profil WhatsApp pengirim (hanya pesan masuk); dipakai bila kontak belum bernama. */
+  pushName?: string | null;
   timestamp: Date;
   raw: unknown;
 }
@@ -37,6 +44,18 @@ export interface LiveAccount {
   phoneE164: string;
 }
 
+/** Status penautan nomor bot untuk dialog "Hubungkan WhatsApp" di Admin UI. */
+export interface BotLinkState {
+  waAccountId: Uuid;
+  status: WaStatus;
+  phoneE164: string;
+  /** QR terakhir dari gateway; null bila sudah tertaut atau gateway belum membuatnya. */
+  qr: string | null;
+  qrUpdatedAt: Date | null;
+  lastConnectedAt: Date | null;
+  lastError: string | null;
+}
+
 /** Kesehatan satu nomor bot (untuk dashboard/MCP). */
 export interface BotHealthRow {
   bot: string;
@@ -52,6 +71,7 @@ export interface BotHealthRow {
 export interface BotOverviewRow {
   id: Uuid;
   name: string;
+  ownerId: Uuid;
   ownerName: string;
   /** Nomor aktif/pending terakhir; null bila semua nomor sudah dipensiunkan. */
   phoneMasked: string | null;

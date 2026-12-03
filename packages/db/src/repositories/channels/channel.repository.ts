@@ -1,5 +1,5 @@
-import type { ChannelStore, LiveAccount } from '@recap/core';
-import { and, eq, inArray } from 'drizzle-orm';
+import type { BotLinkState, ChannelStore, LiveAccount } from '@recap/core';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../client';
 import { auditLog, bots, waAccounts } from '../../schema';
 
@@ -17,16 +17,81 @@ export class ChannelRepository implements ChannelStore {
 
   async recordConnection(
     waAccountId: string,
-    s: { state: 'open' } | { state: 'closed'; error: string },
+    s: { state: 'open' } | { state: 'closed'; error: string } | { state: 'qr'; qr: string },
   ) {
+    const set =
+      s.state === 'open'
+        ? {
+            status: 'active' as const,
+            lastConnectedAt: new Date(),
+            lastError: null,
+            qrCode: null,
+            qrUpdatedAt: null,
+          }
+        : s.state === 'qr'
+          ? { qrCode: s.qr, qrUpdatedAt: new Date() }
+          : { lastError: s.error };
+    // Hanya channel hidup: socket lama yang masih menutup tidak boleh menimpa channel pensiun.
     await this.db
       .update(waAccounts)
-      .set(
-        s.state === 'open'
-          ? { status: 'active', lastConnectedAt: new Date(), lastError: null }
-          : { lastError: s.error },
-      )
-      .where(eq(waAccounts.id, waAccountId));
+      .set(set)
+      .where(and(eq(waAccounts.id, waAccountId), inArray(waAccounts.status, [...LIVE])));
+  }
+
+  async linkState(botId: string): Promise<BotLinkState | null> {
+    const [row] = await this.db
+      .select({
+        waAccountId: waAccounts.id,
+        status: waAccounts.status,
+        phoneE164: waAccounts.phoneE164,
+        qr: waAccounts.qrCode,
+        qrUpdatedAt: waAccounts.qrUpdatedAt,
+        lastConnectedAt: waAccounts.lastConnectedAt,
+        lastError: waAccounts.lastError,
+      })
+      .from(waAccounts)
+      .where(and(eq(waAccounts.botId, botId), inArray(waAccounts.status, [...LIVE])))
+      .orderBy(desc(waAccounts.createdAt))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async relink(o: {
+    waAccountId: string;
+    reason: string;
+    actorId: string | null;
+    source: 'admin' | 'ui' | 'system';
+  }) {
+    return this.db.transaction(async (tx) => {
+      const [old] = await tx
+        .update(waAccounts)
+        .set({ status: 'retired', retiredAt: new Date(), lastError: o.reason, qrCode: null })
+        .where(and(eq(waAccounts.id, o.waAccountId), inArray(waAccounts.status, [...LIVE])))
+        .returning({ botId: waAccounts.botId, phoneE164: waAccounts.phoneE164 });
+      if (!old) return null;
+
+      const [acc] = await tx
+        .insert(waAccounts)
+        .values({ botId: old.botId, phoneE164: old.phoneE164, status: 'pending_qr' })
+        .returning({ id: waAccounts.id });
+
+      await tx.insert(auditLog).values({
+        recruiterId: o.actorId,
+        source: o.source,
+        action: 'bot:relink',
+        params: { botId: old.botId, oldWaAccountId: o.waAccountId, reason: o.reason },
+      });
+      return { newWaAccountId: acc!.id };
+    });
+  }
+
+  async botUsingPhone(phoneE164: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ name: bots.name })
+      .from(waAccounts)
+      .innerJoin(bots, eq(bots.id, waAccounts.botId))
+      .where(and(eq(waAccounts.phoneE164, phoneE164), inArray(waAccounts.status, [...LIVE])));
+    return row?.name ?? null;
   }
 
   /** Pemilik bot; null bila bot tidak ada. Keputusan izin tetap di core (canActOn). */

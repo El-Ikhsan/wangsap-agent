@@ -1,0 +1,24 @@
+# Konteks build Docker. Dockerfile app memakai `COPY . .` dan image runtime membawa seluruh /repo,
+# jadi apa pun yang tidak dikecualikan di sini IKUT TERKIRIM di dalam image.
+
+# Rahasia — tidak boleh masuk image (env diberikan saat run lewat env_file).
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Data kandidat & lingkungan Python (model ONNX di ml/**/artifacts/ tetap ikut, dipakai worker).
+ml/**/data
+ml/**/.venv
+
+# Hasil install/build dari host — dibuat ulang di dalam image.
+**/node_modules
+**/dist
+coverage
+
+# Lain-lain yang tidak dibutuhkan saat build (mengubahnya juga tidak lagi membatalkan cache build).
+.git
+docs
+.claude
+*.log
+auth_info*

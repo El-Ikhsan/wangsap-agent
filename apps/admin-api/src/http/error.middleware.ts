@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import { PermissionDeniedError } from '@recap/core';
-import { NotFoundError, ValidationError } from '@recap/services';
+import { ConflictError, NotFoundError, ValidationError } from '@recap/services';
 import type { Context, ErrorHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -83,6 +83,7 @@ export function toApiError(e: unknown): ApiError | null {
   if (e instanceof PermissionDeniedError) return new ApiError(403, 'forbidden', e.message);
   if (e instanceof NotFoundError) return new ApiError(404, 'not_found', e.message);
   if (e instanceof ValidationError) return new ApiError(400, 'validation', e.message);
+  if (e instanceof ConflictError) return new ApiError(409, 'conflict', e.message);
   if (e instanceof HTTPException) {
     if (e.status === 413) return new ApiError(413, 'payload_too_large', 'body terlalu besar');
     if (e.status === 400) return new ApiError(400, 'validation', 'body tidak valid');

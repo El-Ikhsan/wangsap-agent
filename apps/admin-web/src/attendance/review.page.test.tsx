@@ -6,8 +6,11 @@ import { apiError, meFor, mockApi, renderApp } from '@/testing/render';
 const INV_1 = '00000000-0000-4000-8000-0000000001a0';
 const INV_2 = '00000000-0000-4000-8000-0000000001b0';
 
+const CONV = '00000000-0000-4000-8000-0000000c0a00';
+
 const item = (id: string, rsvp: string, name: string, msg: string) => ({
   invitation_id: id,
+  conversation_id: id === INV_1 ? CONV : null,
   position_code: 'A',
   starts_at: '2026-12-02T02:00:00.000Z',
   rsvp_status: rsvp,
@@ -35,6 +38,17 @@ describe('Antrean Review', () => {
       await screen.findByText('maaf kemarin salah, saya <script>bisa</script> datang'),
     ).toBeInTheDocument();
     expect(document.querySelector('blockquote script')).toBeNull();
+  });
+
+  it('tombol "Buka chat" menuju percakapan kandidat (hanya bila ada chat)', async () => {
+    mockApi({ 'GET /api/auth/me': meFor('recruiter'), 'GET /api/review': queue() });
+    renderApp('/review');
+    await screen.findByText('Rina');
+    expect(within(card('Rina')).getByRole('link', { name: /Buka chat/ })).toHaveAttribute(
+      'href',
+      `/conversations/${CONV}`,
+    );
+    expect(within(card('Budi')).queryByRole('link', { name: /Buka chat/ })).toBeNull();
   });
 
   it('membalik penolakan wajib alasan; alasan terkirim ke API', async () => {

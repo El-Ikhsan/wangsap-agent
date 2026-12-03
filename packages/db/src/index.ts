@@ -10,6 +10,8 @@ import { ChannelRepository } from './repositories/channels/channel.repository';
 import { ChannelHealthRepository } from './repositories/channels/channel-health.repository';
 import { WaAuthRepository } from './repositories/channels/wa-auth.repository';
 import { ConversationRepository } from './repositories/messaging/conversation.repository';
+import { FaqRepository } from './repositories/messaging/faq.repository';
+import { InboxRepository } from './repositories/messaging/inbox.repository';
 import { MessageRepository } from './repositories/messaging/message.repository';
 import { OutboxRepository } from './repositories/messaging/outbox.repository';
 import { RecapRepository } from './repositories/recap/recap.repository';
@@ -17,6 +19,8 @@ import { SettingsRepository } from './repositories/settings/settings.repository'
 
 export { createDb, type Db, type DbHandle } from './client';
 export { OptimisticLockError } from './repositories/attendance/invitation.repository';
+/** Koneksi sendiri (di luar pool) — buat dengan DATABASE_URL, hanya di composition root wa-gateway. */
+export { GatewayLockRepository } from './repositories/channels/gateway-lock.repository';
 export { runMigrations } from './run-migrations';
 export { seedDev } from './seed';
 
@@ -38,6 +42,8 @@ export function createRepositories(db: Db) {
     },
     messaging: {
       conversations: new ConversationRepository(db),
+      faq: new FaqRepository(db),
+      inbox: new InboxRepository(db),
       messages: new MessageRepository(db),
       outbox: new OutboxRepository(db),
     },

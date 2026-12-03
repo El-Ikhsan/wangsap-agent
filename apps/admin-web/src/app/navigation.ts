@@ -1,12 +1,15 @@
 import type { Permission } from '@recap/core';
 import {
+  Bot,
   CalendarClock,
   ClipboardList,
   LayoutDashboard,
   type LucideIcon,
   MessageSquareWarning,
+  MessagesSquare,
   Settings,
   Smartphone,
+  Users,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -26,6 +29,12 @@ export const NAV = {
     any: ['recap:own', 'recap:all'],
   },
   recap: { to: '/recap', label: 'Rekap', icon: ClipboardList, any: ['recap:own', 'recap:all'] },
+  conversations: {
+    to: '/conversations',
+    label: 'Percakapan',
+    icon: MessagesSquare,
+    any: ['review:own', 'review:all'],
+  },
   review: {
     to: '/review',
     label: 'Antrean Review',
@@ -44,6 +53,8 @@ export const NAV = {
     icon: Smartphone,
     any: ['health:own', 'health:all'],
   },
+  assistant: { to: '/assistant', label: 'Asisten', icon: Bot, any: ['invite:own', 'invite:all'] },
+  users: { to: '/users', label: 'Pengguna', icon: Users, any: ['users:manage'] },
   settings: { to: '/settings', label: 'Pengaturan', icon: Settings, any: ['settings:manage'] },
 } as const satisfies Record<string, NavItem>;
 

@@ -8,4 +8,9 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   noExternal: [/^@recap\//],
+  // Dependensi transitif @recap/* (pino, pg, …) ikut di-bundle dan sebagian masih CJS yang
+  // memanggil require() modul bawaan Node. Di bundle ESM `require` tidak ada → sediakan.
+  banner: {
+    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+  },
 });

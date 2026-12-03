@@ -184,6 +184,8 @@ recruiter-recap/
 │   │   ├── src/
 │   │   │   ├── channels/
 │   │   │   │   ├── baileys.adapter.ts
+│   │   │   │   ├── gateway-lock.handler.test.ts
+│   │   │   │   ├── gateway-lock.handler.ts
 │   │   │   │   └── wa-auth-state.adapter.ts
 │   │   │   ├── http/
 │   │   │   │   └── health.ts
@@ -210,8 +212,10 @@ recruiter-recap/
 ├── docs/
 │   ├── adr/
 │   │   ├── 0015-modul-lintas-lapisan.md
+│   │   ├── 0016-admin-ui-react-vite.md
 │   │   └── README.md
 │   ├── runbooks/
+│   │   ├── menjalankan-lokal.md
 │   │   └── operasional.md
 │   ├── tasks/
 │   │   ├── revisi-01.md
@@ -224,7 +228,10 @@ recruiter-recap/
 │   ├── caddy/
 │   │   └── Caddyfile
 │   ├── docker/
-│   │   └── Dockerfile
+│   │   ├── caddy.Dockerfile
+│   │   ├── Dockerfile
+│   │   └── local.Dockerfile
+│   ├── compose.local.yml
 │   └── compose.prod.yml
 ├── ml/
 │   └── intent-classifier/
@@ -329,6 +336,7 @@ recruiter-recap/
 │   │   │   │   ├── channels/
 │   │   │   │   │   ├── channel-health.repository.ts
 │   │   │   │   │   ├── channel.repository.ts
+│   │   │   │   │   ├── gateway-lock.repository.ts
 │   │   │   │   │   └── wa-auth.repository.ts
 │   │   │   │   ├── messaging/
 │   │   │   │   │   ├── conversation.repository.ts
@@ -396,7 +404,9 @@ recruiter-recap/
 │   └── docs-tree.ts
 ├── .dependency-cruiser.cjs
 ├── .dependency-cruiser.tsconfig.json
+├── .dockerignore
 ├── .env.example
+├── .env.production.example
 ├── .gitignore
 ├── .nvmrc
 ├── biome.json

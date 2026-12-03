@@ -2,12 +2,30 @@ import type { Command } from 'commander';
 import type { CommandContext } from '../cli/command-context';
 import { promptHidden } from '../cli/password-prompt';
 
-/** Login Admin UI: password & sesi. */
+/** Bootstrap & pemulihan akses Admin UI (satu-satunya hal yang tidak bisa dari UI itu sendiri). */
 export function registerAccessCommands(program: Command, { run, services }: CommandContext) {
+  program
+    .command('user:create-admin')
+    .description('buat akun admin pertama (password diminta lewat prompt)')
+    .requiredOption('--email <email>')
+    .option('--name <name>', 'nama tampilan', 'Admin')
+    .action(
+      run(async (o: { email: string; name: string }) => {
+        const password = await promptHidden('Password: ');
+        const again = await promptHidden('Ulangi password: ');
+        if (password !== again) throw new Error('password tidak sama');
+        const r = await services.access.auth.createAdmin({
+          name: o.name,
+          email: o.email,
+          password,
+        });
+        console.log(`Admin ${r.email} dibuat. Login di Admin UI, lalu kelola semuanya dari sana.`);
+      }),
+    );
   program
     .command('user:set-password')
     .description(
-      'set/reset password login Admin UI (diminta lewat prompt); semua sesi lama dicabut',
+      'pemulihan: set/reset password login Admin UI (lewat prompt); semua sesi lama dicabut',
     )
     .requiredOption('--email <email>')
     .action(

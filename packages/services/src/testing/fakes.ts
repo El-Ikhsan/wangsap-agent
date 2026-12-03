@@ -1,11 +1,17 @@
 import {
   type BotOverviewRow,
   type Clock,
+  type FaqEntry,
+  type InboxRow,
+  type OutboxEntry,
+  type Position,
   type RecapDetailRow,
   type RecapRow,
   type SessionRecord,
+  type SettingRow,
   type SlotInvitationRow,
   systemClock,
+  type UserRow,
   type Viewer,
 } from '@recap/core';
 import { createServices, type ServiceDeps } from '../index';
@@ -57,6 +63,27 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         findViewerByEmail: async (email) => ({ 'a@x': recruiterA, 'adm@x': admin })[email] ?? null,
         findCredentialsByEmail: async () => null,
         setPasswordHash: async () => {},
+        passwordHashOf: async () => undefined,
+        list: async () => [],
+        findById: async (id) =>
+          id === 'rA' || id === 'rB'
+            ? {
+                id,
+                name: id === 'rA' ? 'A' : 'B',
+                email: 'a@x',
+                role: 'recruiter',
+                hasPassword: true,
+                createdAt: PAST,
+              }
+            : null,
+        create: async (o) => {
+          writes.push(`user:create:${o.role}`);
+          return 'u-new';
+        },
+        update: async (id) => {
+          writes.push(`user:update:${id}`);
+        },
+        countByRole: async () => 1,
       },
       sessions: {
         create: async () => {},
@@ -79,6 +106,23 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           writes.push(`createBot:${o.ownerId}`);
           return { botId: 'bot-new', waAccountId: 'wa-new' };
         },
+        botUsingPhone: async (p) => (p === '+6281200000001' ? 'Bot Lama' : null),
+        linkState: async (botId) =>
+          botOwner.has(botId)
+            ? {
+                waAccountId: `wa-${botId}`,
+                status: 'pending_qr',
+                phoneE164: '+6281234560001',
+                qr: 'QR-DATA',
+                qrUpdatedAt: new Date(NOW.getTime() - 5_000),
+                lastConnectedAt: null,
+                lastError: null,
+              }
+            : null,
+        relink: async (o) => {
+          writes.push(`relink:${o.waAccountId}:${o.source}`);
+          return { newWaAccountId: 'wa-relinked' };
+        },
         moveToNumber: async (o) => {
           writes.push(`move:${o.botId}:${o.actorId}`);
           return { oldWaAccountId: 'wa-old', newWaAccountId: 'wa-new' };
@@ -91,7 +135,24 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         },
         listBots: async (ownerId) => {
           scopes.health?.push(ownerId);
-          return [];
+          // rB sudah punya bot (aturan satu akun satu bot).
+          return ownerId === 'rB'
+            ? [
+                {
+                  id: 'bot-B',
+                  name: 'Bot B',
+                  ownerId: 'rB',
+                  ownerName: 'B',
+                  phoneMasked: null,
+                  status: 'active',
+                  lastConnectedAt: null,
+                  lastError: null,
+                  in24h: 0,
+                  out24h: 0,
+                  outboxFailed: 0,
+                },
+              ]
+            : [];
         },
       },
     },
@@ -131,6 +192,9 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         getSlot: async (id) =>
           id === 'slot-1' ? { id, positionCode: 'A', startsAt: PAST, location: null } : null,
         listPositions: async () => [{ code: 'A', title: 'Admin' }],
+        upsertPosition: async (p) => {
+          writes.push(`position:${p.code}`);
+        },
         invitationCounts: async (_ids, ownerId) => {
           scopes.invite?.push(ownerId);
           return [
@@ -145,6 +209,7 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           return [
             {
               invitation_id: 'inv-A',
+              conversation_id: null,
               position_code: 'A',
               starts_at: PAST,
               rsvp_status: 'declined',
@@ -162,7 +227,34 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         set: async (o) => {
           writes.push(`setting:${o.key}=${JSON.stringify(o.value)}:${o.source}`);
         },
+        unset: async (o) => {
+          writes.push(`unset:${o.key}:${o.botId ?? '*'}`);
+        },
         list: async () => [],
+      },
+    },
+    messaging: {
+      faq: {
+        list: async () => [],
+        get: async () => null,
+        create: async () => 'faq-new',
+        update: async () => {},
+        delete: async () => {},
+      },
+      inbox: {
+        list: async (ownerId) => {
+          scopes.review?.push(ownerId);
+          return [];
+        },
+        detail: async () => null,
+        resolve: async (id) => {
+          writes.push(`resolve:${id}`);
+        },
+      },
+      outbox: {
+        enqueue: async (e) => {
+          writes.push(`outbox:${e.kind}`);
+        },
       },
     },
     recap: {
@@ -196,9 +288,21 @@ export interface InMemoryIds {
   invA: string;
   /** Slot berisi invA (bot A) dan satu undangan di bot B. */
   slot: string;
+  /** Percakapan di bot A (tereskalasi) dan bot B (kandidat tidak merespons). */
+  convA: string;
+  convB: string;
 }
 
 export type FakeUser = { viewer: Viewer; name: string; email: string; passwordHash: string | null };
+
+const toUserRow = (u: FakeUser): UserRow => ({
+  id: u.viewer.recruiterId,
+  name: u.name,
+  email: u.email,
+  role: u.viewer.role,
+  hasPassword: u.passwordHash !== null,
+  createdAt: new Date('2026-11-01T00:00:00Z'),
+});
 
 /**
  * Port in-memory yang berperilaku seperti database: user & sesi bisa login/logout,
@@ -209,6 +313,12 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
   const IDS = o.ids;
   const clock = o.clock ?? systemClock;
   const byEmail = (e: string) => users.find((u) => u.email === e);
+  const settingRows: SettingRow[] = [];
+  const faqs: FaqEntry[] = [];
+  const positions: Position[] = [
+    { code: 'A', title: 'Admin Gudang' },
+    { code: 'B', title: 'Kurir' },
+  ];
   const botOwner = new Map<string, string>([
     [IDS.botA, IDS.recA],
     [IDS.botB, IDS.recB],
@@ -245,6 +355,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
   const bots: BotOverviewRow[] = [IDS.botA, IDS.botB].map((id, n) => ({
     id,
     name: n === 0 ? 'Bot A' : 'Bot B',
+    ownerId: n === 0 ? IDS.recA : IDS.recB,
     ownerName: n === 0 ? 'Rec A' : 'Rec B',
     phoneMasked: `+62811****000${n}`,
     status: 'active',
@@ -280,7 +391,49 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     settings: [] as { key: string; value: unknown; source: string | undefined }[],
     recapOwners: [] as (string | null)[],
     errors: [] as unknown[],
+    outbox: [] as OutboxEntry[],
   };
+
+  const inboxRows: InboxRow[] = [
+    {
+      conversationId: IDS.convA,
+      botId: IDS.botA,
+      botName: 'Bot A',
+      ownerId: IDS.recA,
+      contactName: 'Rina',
+      phoneMasked: '+62857****0001',
+      lastMessage: {
+        text: 'gajinya berapa kak?',
+        type: 'text',
+        from: 'candidate',
+        at: new Date('2026-12-01T02:50:00Z'),
+      },
+      lastInboundAt: new Date('2026-12-01T02:50:00Z'),
+      lastOutboundAt: new Date('2026-12-01T02:40:00Z'),
+      unread: 1,
+      escalation: { since: new Date('2026-12-01T02:51:00Z'), reason: 'tanya gaji' },
+      needsReview: false,
+    },
+    {
+      conversationId: IDS.convB,
+      botId: IDS.botB,
+      botName: 'Bot B',
+      ownerId: IDS.recB,
+      contactName: 'Budi',
+      phoneMasked: '+62812****0002',
+      lastMessage: {
+        text: 'Halo Budi, Anda diundang interview…',
+        type: 'text',
+        from: 'assistant',
+        at: new Date('2026-11-29T02:00:00Z'),
+      },
+      lastInboundAt: null,
+      lastOutboundAt: new Date('2026-11-29T02:00:00Z'),
+      unread: 0,
+      escalation: null,
+      needsReview: false,
+    },
+  ];
 
   const deps: ServiceDeps = {
     access: {
@@ -291,6 +444,30 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
           const u = users.find((x) => x.viewer.recruiterId === id);
           if (u) u.passwordHash = h;
         },
+        passwordHashOf: async (id) => users.find((x) => x.viewer.recruiterId === id)?.passwordHash,
+        list: async () => users.map(toUserRow),
+        findById: async (id) => {
+          const u = users.find((x) => x.viewer.recruiterId === id);
+          return u ? toUserRow(u) : null;
+        },
+        create: async (u) => {
+          const id = `00000000-0000-4000-8000-${String(users.length + 1).padStart(12, '0')}`;
+          users.push({
+            viewer: { recruiterId: id, role: u.role },
+            name: u.name,
+            email: u.email,
+            passwordHash: u.passwordHash,
+          });
+          return id;
+        },
+        update: async (id, o2) => {
+          const u = users.find((x) => x.viewer.recruiterId === id);
+          if (!u) return;
+          if (o2.name !== undefined) u.name = o2.name;
+          if (o2.email !== undefined) u.email = o2.email;
+          if (o2.role !== undefined) u.viewer = { ...u.viewer, role: o2.role };
+        },
+        countByRole: async (role) => users.filter((u) => u.viewer.role === role).length,
       },
       sessions: {
         create: async (s) => {
@@ -335,8 +512,26 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     channels: {
       channels: {
         ownerOf: async (botId) => botOwner.get(botId) ?? null,
-        createBot: async () => ({ botId: 'x', waAccountId: 'y' }),
+        createBot: async (b) => {
+          const botId = `00000000-0000-4000-8000-0000000b${String(botOwner.size).padStart(4, '0')}`;
+          botOwner.set(botId, b.ownerId);
+          return { botId, waAccountId: `wa-${botId}` };
+        },
         moveToNumber: async () => ({ oldWaAccountId: 'old', newWaAccountId: 'new' }),
+        botUsingPhone: async (p) => (p === '+6281100000000' ? 'Bot A' : null),
+        linkState: async (botId) =>
+          botOwner.has(botId)
+            ? {
+                waAccountId: `wa-${botId}`,
+                status: 'pending_qr',
+                phoneE164: '+6281100000000',
+                qr: 'QR-DATA',
+                qrUpdatedAt: clock.now(),
+                lastConnectedAt: null,
+                lastError: null,
+              }
+            : null,
+        relink: async () => ({ newWaAccountId: 'wa-relinked' }),
       },
       health: {
         botHealth: async () => [],
@@ -369,10 +564,12 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         listSlots: async (r) =>
           r.positionCode && r.positionCode !== slot.positionCode ? [] : [slot],
         getSlot: async (id) => (id === IDS.slot ? slot : null),
-        listPositions: async () => [
-          { code: 'A', title: 'Admin Gudang' },
-          { code: 'B', title: 'Kurir' },
-        ],
+        listPositions: async () => [...positions],
+        upsertPosition: async (p) => {
+          const i = positions.findIndex((x) => x.code === p.code);
+          if (i >= 0) positions[i] = p;
+          else positions.push(p);
+        },
         invitationCounts: async (ids, ownerId) =>
           ids.includes(IDS.slot)
             ? slotInvitations
@@ -387,8 +584,80 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         get: async (_k, fallback) => fallback,
         set: async (s) => {
           log.settings.push({ key: s.key, value: s.value, source: s.source });
+          const botId = s.botId ?? null;
+          const i = settingRows.findIndex((r) => r.key === s.key && r.botId === botId);
+          const row = { key: s.key, botId, value: s.value, updatedAt: clock.now() };
+          if (i >= 0) settingRows[i] = row;
+          else settingRows.push(row);
         },
-        list: async () => [],
+        unset: async (s) => {
+          const botId = s.botId ?? null;
+          const i = settingRows.findIndex((r) => r.key === s.key && r.botId === botId);
+          if (i >= 0) settingRows.splice(i, 1);
+        },
+        list: async () => [...settingRows],
+      },
+    },
+    messaging: {
+      faq: {
+        list: async (botId) => faqs.filter((f) => f.botId === botId),
+        get: async (id) => faqs.find((f) => f.id === id) ?? null,
+        create: async (f) => {
+          const id = `00000000-0000-4000-8000-0000000fa${String(faqs.length).padStart(3, '0')}`;
+          faqs.push({ ...f, id, updatedAt: clock.now() });
+          return id;
+        },
+        update: async (id, f) => {
+          const cur = faqs.find((x) => x.id === id);
+          if (cur) Object.assign(cur, f, { updatedAt: clock.now() });
+        },
+        delete: async (id) => {
+          const i = faqs.findIndex((x) => x.id === id);
+          if (i >= 0) faqs.splice(i, 1);
+        },
+      },
+      inbox: {
+        list: async (ownerId) => inboxRows.filter((r) => !ownerId || r.ownerId === ownerId),
+        detail: async (id) => {
+          const row = inboxRows.find((r) => r.conversationId === id);
+          if (!row) return null;
+          const msgs = [
+            ...(row.lastMessage
+              ? [
+                  {
+                    id: `${id}-m1`,
+                    from: row.lastMessage.from,
+                    type: row.lastMessage.type,
+                    text: row.lastMessage.text,
+                    at: row.lastMessage.at,
+                    status: null,
+                  },
+                ]
+              : []),
+            ...log.outbox
+              .filter((o) => o.conversationId === id)
+              .map((o, i) => ({
+                id: `${id}-o${i}`,
+                from: 'recruiter' as const,
+                type: 'text' as const,
+                text: o.body,
+                at: clock.now(),
+                status: 'pending',
+              })),
+          ];
+          return { row: { ...row }, messages: msgs, invitations: [] };
+        },
+        resolve: async (id) => {
+          const row = inboxRows.find((r) => r.conversationId === id);
+          if (row) row.escalation = null;
+        },
+      },
+      outbox: {
+        enqueue: async (e) => {
+          if (e.idempotencyKey && log.outbox.some((o) => o.idempotencyKey === e.idempotencyKey))
+            return;
+          log.outbox.push(e);
+        },
       },
     },
     recap: {

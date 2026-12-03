@@ -14,6 +14,7 @@ import {
 
 const ReviewItem = z.object({
   invitation_id: z.string(),
+  conversation_id: z.string().nullable(),
   position_code: z.string(),
   starts_at: z.string().openapi({ format: 'date-time' }),
   rsvp_status: z.string(),
@@ -57,6 +58,7 @@ export const reviewRoutes = (deps: AppDeps) =>
           {
             items: rows.map((r) => ({
               invitation_id: r.invitation_id,
+              conversation_id: r.conversation_id,
               position_code: r.position_code,
               starts_at: iso(new Date(r.starts_at)),
               rsvp_status: r.rsvp_status,

@@ -17,9 +17,12 @@ describe('menu sesuai izin', () => {
     expect(await menuLabels()).toEqual([
       'Ringkasan',
       'Rekap',
+      'Percakapan',
       'Antrean Review',
       'Jadwal & Undangan',
       'Nomor WhatsApp',
+      'Asisten',
+      'Pengguna',
       'Pengaturan',
     ]);
   });
@@ -30,9 +33,11 @@ describe('menu sesuai izin', () => {
     expect(await menuLabels()).toEqual([
       'Ringkasan',
       'Rekap',
+      'Percakapan',
       'Antrean Review',
       'Jadwal & Undangan',
       'Nomor WhatsApp',
+      'Asisten',
     ]);
   });
 
@@ -69,7 +74,8 @@ describe('sesi', () => {
     const { router, queryClient } = renderApp('/');
     await screen.findAllByRole('navigation', { name: 'Menu utama' });
     expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('button', { name: /Keluar/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Menu akun' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Keluar/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/auth/logout')).toBe(true);
     await screen.findByRole('button', { name: /Masuk/ });

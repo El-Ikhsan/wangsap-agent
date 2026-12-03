@@ -52,3 +52,17 @@ export const jakartaIso = (ymd: string, hhmm: string) => `${ymd}T${hhmm}:00+07:0
 /** "YYYY-MM-DD" valid? */
 export const isYmd = (s: string | null | undefined): s is string =>
   !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime());
+
+/**
+ * Waktu singkat untuk daftar chat: "baru saja", "5 mnt", "3 jam", "Kemarin", lalu tanggal.
+ * `now` disuntik agar bisa dites.
+ */
+export function formatRelative(d: Date | string, now: Date = new Date()): string {
+  const t = toDate(d);
+  const min = Math.floor((now.getTime() - t.getTime()) / 60_000);
+  if (min < 1) return 'baru saja';
+  if (min < 60) return `${min} mnt`;
+  if (jakartaYmd(t) === jakartaYmd(now)) return `${Math.floor(min / 60)} jam`;
+  if (jakartaYmd(t) === addDays(jakartaYmd(now), -1)) return 'Kemarin';
+  return formatDate(t);
+}

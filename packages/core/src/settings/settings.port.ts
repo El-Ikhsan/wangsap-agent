@@ -17,4 +17,6 @@ export interface SettingsStore extends SettingsReader {
   }): Promise<void>;
   /** Semua pengaturan (global + per bot) untuk halaman admin. */
   list(): Promise<SettingRow[]>;
+  /** Hapus nilai (kembali ke global / bawaan); audit dalam transaksi yang sama. */
+  unset(o: { key: string; botId?: Uuid; actorId: Uuid; source?: 'admin' | 'ui' }): Promise<void>;
 }

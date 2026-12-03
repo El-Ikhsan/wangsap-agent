@@ -11,7 +11,10 @@ export class ReviewRepository implements ReviewStore {
   async needsReview(ownerId: string | null, limit: number): Promise<NeedsReviewRow[]> {
     const rows = rowsOf<Raw>(
       await this.db.execute(sql`
-        select i.id as invitation_id, s.position_code, s.starts_at, i.rsvp_status,
+        select i.id as invitation_id,
+               (select cv.id from conversations cv
+                 where cv.bot_id = i.bot_id and cv.contact_id = i.contact_id) as conversation_id,
+               s.position_code, s.starts_at, i.rsvp_status,
                (select m.body from messages m
                   join conversations cv on cv.id = m.conversation_id
                  where cv.bot_id = i.bot_id and cv.contact_id = i.contact_id and m.direction = 'in'

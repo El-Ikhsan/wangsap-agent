@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { normalizePhone } from '@recap/core';
-import { ArrowRightLeft, TerminalSquare } from 'lucide-react';
+import { ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field.component';
@@ -25,13 +25,14 @@ import {
 import { fieldErrors } from '@/lib/api';
 import { notifyError } from '@/lib/notify';
 import { type Bot, useMoveNumberMutation } from './channels.query';
+import { LinkPanel } from './link-panel.component';
 import { type MoveNumberValues, moveNumberSchema } from './move-number.schema';
 
 type Step = 'explain' | 'form' | 'done';
 
 /**
  * Pindah nomor (channel:manage) — dua langkah: (1) penjelasan akibat, (2) nomor baru + konfirmasi.
- * Setelah sukses: instruksi restart wa-gateway & scan QR dari terminal (QR di UI di luar lingkup).
+ * Setelah sukses: QR nomor baru langsung tampil di dialog yang sama.
  */
 export function MoveNumberDialog(props: { bot: Bot }) {
   const [open, setOpen] = useState(false);
@@ -74,7 +75,7 @@ export function MoveNumberDialog(props: { bot: Bot }) {
           <ArrowRightLeft /> Pindah nomor
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className={step === 'done' ? 'sm:max-w-2xl' : undefined}>
         {step === 'explain' && (
           <>
             <DialogHeader>
@@ -147,19 +148,12 @@ export function MoveNumberDialog(props: { bot: Bot }) {
         {step === 'done' && (
           <>
             <DialogHeader>
-              <DialogTitle>Nomor dipindahkan</DialogTitle>
-              <DialogDescription>Satu langkah lagi agar bot bisa mengirim pesan.</DialogDescription>
+              <DialogTitle>Nomor dipindahkan — scan QR</DialogTitle>
+              <DialogDescription>
+                Satu langkah lagi: scan QR berikut dari HP dengan nomor baru.
+              </DialogDescription>
             </DialogHeader>
-            <div
-              role="status"
-              className="flex gap-3 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
-            >
-              <TerminalSquare className="mt-0.5 size-5 shrink-0" aria-hidden />
-              <p>
-                <strong>Restart wa-gateway lalu scan QR dari terminal</strong> menggunakan HP dengan
-                nomor baru. Status nomor akan berubah menjadi “Aktif” setelah terhubung.
-              </p>
-            </div>
+            <LinkPanel botId={props.bot.id} open={step === 'done'} />
             <DialogFooter>
               <Button onClick={() => reset(false)}>Selesai</Button>
             </DialogFooter>

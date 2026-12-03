@@ -88,6 +88,8 @@ export interface SlotInvitationRow {
 /** Undangan yang ditandai needs_review (baris SQL mentah, snake_case). */
 export interface NeedsReviewRow {
   invitation_id: Uuid;
+  /** Percakapan kandidat di bot ini (untuk "Buka chat"); null bila belum ada pesan. */
+  conversation_id: Uuid | null;
   position_code: string;
   starts_at: Date;
   rsvp_status: string;

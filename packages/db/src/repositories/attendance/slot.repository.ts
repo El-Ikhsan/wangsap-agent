@@ -64,6 +64,13 @@ export class SlotRepository implements SlotStore {
       .orderBy(asc(positions.code));
   }
 
+  async upsertPosition(p: Position) {
+    await this.db
+      .insert(positions)
+      .values(p)
+      .onConflictDoUpdate({ target: positions.code, set: { title: p.title } });
+  }
+
   async invitationCounts(
     slotIds: readonly string[],
     ownerId: string | null,

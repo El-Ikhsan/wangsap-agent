@@ -23,7 +23,6 @@ export const SEED_DEV_SQL = `
     ('classifier.min_confidence', '0.9'),
     ('ml.enabled', 'false'),
     ('llm.enabled', 'false'),
-    ('reply.auto_enabled', 'true'),
     ('reply.human_hold_minutes', '30')
   on conflict do nothing;
 `;

@@ -14,7 +14,15 @@ export const MESSAGE_TYPES = [
   'other',
 ] as const;
 export const DELIVERY_STATUSES = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
-export const OUTBOX_KINDS = ['invitation', 'reminder', 'template', 'agent', 'manual'] as const;
+/** `read` = bukan pesan: tandai chat masuk sudah dibaca (centang biru) seperti orang membuka chat. */
+export const OUTBOX_KINDS = [
+  'invitation',
+  'reminder',
+  'template',
+  'agent',
+  'manual',
+  'read',
+] as const;
 export type OutboxKind = (typeof OUTBOX_KINDS)[number];
 export const OUTBOX_STATUSES = ['pending', 'sending', 'sent', 'failed', 'cancelled'] as const;
 
@@ -29,10 +37,20 @@ export interface SavedInbound {
 /** Pesan outbox yang sudah diklaim untuk dikirim (baris SQL mentah, snake_case). */
 export interface ClaimedOutbox {
   id: Uuid;
+  kind: OutboxKind;
   body: string;
   conversation_id: Uuid;
   wa_account_id: Uuid;
   to_jid: string;
+  created_at: Date;
+}
+
+/** Pesan masuk yang belum dibaca di WhatsApp (untuk read receipt). */
+export interface UnreadInbound {
+  id: Uuid;
+  waMessageId: string;
+  /** JID asli dari event WhatsApp (bisa @lid); null → pakai JID tujuan outbox. */
+  remoteJid: string | null;
 }
 
 export interface OutboxEntry {
@@ -54,6 +72,8 @@ export interface ReplyTemplate {
   key: string;
   keywords: string[];
   body: string;
+  /** Contoh pertanyaan (FAQ) — konteks untuk asisten LLM. */
+  question?: string | null;
 }
 
 /** Jadwal terdekat untuk percakapan (data pengisi template jawaban). */
@@ -61,4 +81,153 @@ export interface UpcomingSlot {
   startsAt: Date;
   location: string | null;
   positionCode: string;
+}
+
+/**
+ * Profil asisten per bot (app_settings 'agent.profile': global + override per bot).
+ * Hari kerja: 1=Senin … 7=Minggu; jam dalam WIB.
+ */
+export interface AgentProfile {
+  /** Asisten membalas otomatis. false = hanya mencatat & merekap. */
+  enabled: boolean;
+  /** Nama yang dipakai asisten saat memperkenalkan diri, mis. "Sari". */
+  senderName: string;
+  company: string;
+  /** Gaya bahasa bebas, mis. "sopan, santai, panggil Kak". */
+  style: string;
+  workDays: number[];
+  workStart: string;
+  workEnd: string;
+  /** Balasan tunggu saat eskalasi di jam kerja. */
+  holdingInHours: string;
+  /** Balasan tunggu di luar jam kerja; boleh berisi {{hari_kerja_berikutnya}}. */
+  holdingOffHours: string;
+}
+
+/** Satu entri FAQ (reply_templates). botId null = berlaku untuk semua bot. */
+export interface FaqEntry {
+  id: Uuid;
+  botId: Uuid | null;
+  key: string;
+  question: string | null;
+  keywords: string[];
+  body: string;
+  updatedAt: Date;
+}
+
+/** Satu pesan dalam riwayat yang dilihat asisten (teks saja, urut lama → baru). */
+export interface AgentTurn {
+  /** candidate = kandidat; assistant = bot/asisten; recruiter = diketik manusia dari HP/inbox. */
+  from: 'candidate' | 'assistant' | 'recruiter';
+  text: string;
+  at: Date;
+}
+
+/** Undangan terdekat kandidat (fakta yang boleh dipakai asisten). */
+export interface AgentInvitationFacts {
+  positionCode: string;
+  positionTitle: string | null;
+  startsAt: Date;
+  location: string | null;
+  /** Status RSVP saat ini (invited/confirmed/declined/reschedule_requested/no_response). */
+  rsvpStatus: string;
+  needsReview: boolean;
+}
+
+/** Data percakapan untuk asisten (dibaca sekali per balasan). */
+export interface AgentConversation {
+  conversationId: Uuid;
+  botId: Uuid;
+  candidateName: string | null;
+  history: AgentTurn[];
+  invitation: AgentInvitationFacts | null;
+  /** Sudah diteruskan ke recruiter dan recruiter belum membalas. */
+  pendingEscalation: PendingEscalation | null;
+}
+
+/** Konteks lengkap yang dikirim ke AgentResponder. */
+export interface AgentContext {
+  profile: AgentProfile;
+  now: Date;
+  workingTime: boolean;
+  candidateName: string | null;
+  history: AgentTurn[];
+  /** FAQ yang placeholder-nya sudah diisi data jadwal. */
+  faq: { key: string; question: string | null; answer: string }[];
+  invitation: AgentInvitationFacts | null;
+  /** Pesan tunggu dari profil (placeholder terisi) — acuan isi, bukan teks untuk disalin. */
+  holdingReference: string;
+  pendingEscalation: PendingEscalation | null;
+  /** Recruiter baru membalas manual (dalam `reply.human_hold_minutes`). */
+  recruiterActive: boolean;
+}
+
+/**
+ * Keputusan asisten:
+ *  - reply: kirim `text` ke kandidat;
+ *  - escalate: perlu recruiter; `summary` untuk recruiter; `holdingText` = pesan tunggu yang
+ *    ditulis ulang LLM (opsional — tanpa itu sistem memakai teks dari profil);
+ *  - none: tidak perlu dibalas (mis. "ok kak", stiker terima kasih).
+ */
+export type AgentDecision =
+  | { action: 'reply'; text: string }
+  | { action: 'escalate'; summary: string; holdingText?: string }
+  | { action: 'none' };
+
+// ── Kotak masuk (halaman Percakapan) ─────────────────────────────────────────
+
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+/** Pengirim pesan dari sudut pandang recruiter. */
+export type ChatSender = AgentTurn['from'];
+
+/** Eskalasi yang masih menunggu recruiter (belum ada balasan recruiter sesudahnya). */
+export interface PendingEscalation {
+  since: Date;
+  reason: string | null;
+}
+
+export interface InboxRow {
+  conversationId: Uuid;
+  botId: Uuid;
+  botName: string;
+  ownerId: Uuid;
+  contactName: string | null;
+  /** Sudah tersamar (maskPhone); '(LID)' bila nomor tidak diketahui. */
+  phoneMasked: string;
+  lastMessage: { text: string | null; type: MessageType; from: ChatSender; at: Date } | null;
+  /** Pesan masuk terakhir dari kandidat. */
+  lastInboundAt: Date | null;
+  /** Pesan keluar terakhir (bot/recruiter) yang berisi teks. */
+  lastOutboundAt: Date | null;
+  unread: number;
+  escalation: PendingEscalation | null;
+  /** Ada undangan kandidat ini yang perlu dicek (needs_review). */
+  needsReview: boolean;
+}
+
+export interface ChatMessage {
+  id: Uuid;
+  from: ChatSender;
+  type: MessageType;
+  text: string | null;
+  at: Date;
+  /** Status kirim pesan keluar (sent/delivered/read/failed) atau 'pending' bila masih antre. */
+  status: string | null;
+}
+
+export interface ConversationInvitation {
+  invitationId: Uuid;
+  positionCode: string;
+  positionTitle: string | null;
+  startsAt: Date;
+  location: string | null;
+  rsvpStatus: string;
+  needsReview: boolean;
+}
+
+export interface ConversationDetail {
+  row: InboxRow;
+  /** Lama → baru; termasuk pesan keluar yang masih di outbox (status 'pending'). */
+  messages: ChatMessage[];
+  invitations: ConversationInvitation[];
 }

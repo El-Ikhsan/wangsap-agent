@@ -1,4 +1,5 @@
 import { Info } from 'lucide-react';
+import { PositionsCard } from '@/attendance/positions-card.component';
 import { useBotsQuery } from '@/channels/channels.query';
 import { ErrorState } from '@/components/error-state.component';
 import { LoadingState } from '@/components/loading-state.component';
@@ -31,6 +32,7 @@ export function SettingsPage() {
           {SETTING_KEYS.map((key) => (
             <SettingItem key={key} settingKey={key} rows={settings.data} bots={bots.data ?? []} />
           ))}
+          <PositionsCard />
         </div>
       )}
     </>

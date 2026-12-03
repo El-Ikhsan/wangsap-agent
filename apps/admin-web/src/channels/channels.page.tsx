@@ -1,18 +1,27 @@
-import { ArrowDownLeft, ArrowUpRight, Clock, OctagonAlert } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Clock, OctagonAlert, QrCode, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { usePermission } from '@/access/auth.query';
+import { ConfirmDialog } from '@/components/confirm-dialog.component';
 import { EmptyState } from '@/components/empty-state.component';
 import { ErrorState } from '@/components/error-state.component';
 import { LoadingState } from '@/components/loading-state.component';
 import { PageHeader } from '@/components/page-header.component';
 import { StatusBadge } from '@/components/status-badge.component';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/format';
+import { notifyError } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { type Bot, useBotsQuery } from './channels.query';
+import { type Bot, useBotsQuery, useRelinkMutation } from './channels.query';
+import { CreateBotDialog } from './create-bot-dialog.component';
+import { LinkDialog } from './link-dialog.component';
 import { MoveNumberDialog } from './move-number-dialog.component';
 
-function BotCard(props: { bot: Bot; canManage: boolean; showOwner: boolean }) {
+function BotCard(props: { bot: Bot; canManage: boolean; canLink: boolean; showOwner: boolean }) {
   const b = props.bot;
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [confirmRelink, setConfirmRelink] = useState(false);
+  const relink = useRelinkMutation();
   return (
     <Card className="gap-3">
       <CardHeader>
@@ -63,7 +72,46 @@ function BotCard(props: { bot: Bot; canManage: boolean; showOwner: boolean }) {
             Error terakhir: {b.last_error}
           </p>
         )}
-        {props.canManage && <MoveNumberDialog bot={b} />}
+        <div className="flex flex-wrap gap-2">
+          {props.canLink && b.status === 'pending_qr' && (
+            <Button size="sm" onClick={() => setLinkOpen(true)}>
+              <QrCode /> Scan QR
+            </Button>
+          )}
+          {props.canManage && b.status === 'active' && (
+            <Button variant="outline" size="sm" onClick={() => setConfirmRelink(true)}>
+              <RefreshCw /> Tautkan ulang
+            </Button>
+          )}
+          {props.canManage && <MoveNumberDialog bot={b} />}
+        </div>
+        <LinkDialog bot={b} open={linkOpen} onOpenChange={setLinkOpen} />
+        <ConfirmDialog
+          open={confirmRelink}
+          onOpenChange={setConfirmRelink}
+          title={`Tautkan ulang “${b.name}”?`}
+          description={
+            <>
+              <p>
+                Pakai bila HP bot diganti atau perangkat tertaut terhapus. Koneksi saat ini diputus
+                dan bot tidak bisa mengirim pesan sampai QR baru di-scan.
+              </p>
+              <p>Nomor tetap sama; riwayat percakapan tidak hilang.</p>
+            </>
+          }
+          confirmLabel="Ya, tautkan ulang"
+          destructive
+          pending={relink.isPending}
+          onConfirm={() =>
+            relink.mutate(b.id, {
+              onSuccess: () => {
+                setConfirmRelink(false);
+                setLinkOpen(true);
+              },
+              onError: (e) => notifyError('Gagal menautkan ulang', e),
+            })
+          }
+        />
       </CardContent>
     </Card>
   );
@@ -72,6 +120,8 @@ function BotCard(props: { bot: Bot; canManage: boolean; showOwner: boolean }) {
 export function ChannelsPage() {
   const bots = useBotsQuery({ refetchInterval: 60_000 });
   const canManage = usePermission('channel:manage');
+  // Pemilik bot (health:own) memegang HP-nya sendiri; supervisor (lihat-saja) tidak.
+  const canLink = usePermission('channel:manage', 'health:own');
   const seesAll = usePermission('health:all');
 
   return (
@@ -79,18 +129,26 @@ export function ChannelsPage() {
       <PageHeader
         title="Nomor WhatsApp"
         description="Status koneksi dan aktivitas nomor bot. Diperbarui tiap menit."
+        actions={canManage ? <CreateBotDialog /> : undefined}
       />
       {bots.isPending ? (
         <LoadingState rows={3} />
       ) : bots.isError ? (
         <ErrorState error={bots.error} onRetry={() => bots.refetch()} />
       ) : bots.data.length === 0 ? (
-        <EmptyState title="Belum ada bot" description="Bot dibuat oleh admin lewat CLI." />
+        <EmptyState
+          title="Belum ada bot"
+          description={
+            canManage
+              ? 'Tambah bot pertama, lalu scan QR dari HP nomor tersebut.'
+              : 'Minta admin menambahkan bot untuk nomor WhatsApp Anda.'
+          }
+        />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2" aria-label="Daftar bot">
           {bots.data.map((b) => (
             <li key={b.id}>
-              <BotCard bot={b} canManage={canManage} showOwner={seesAll} />
+              <BotCard bot={b} canManage={canManage} canLink={canLink} showOwner={seesAll} />
             </li>
           ))}
         </ul>

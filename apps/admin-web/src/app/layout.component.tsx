@@ -1,12 +1,23 @@
-import { LogOut, Menu } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu, UserPen } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { hasAny, ROLE_LABEL, useLogoutMutation, useMeQuery } from '@/access/auth.query';
+import { ChangePasswordDialog } from '@/access/change-password-dialog.component';
+import { ProfileDialog } from '@/access/profile-dialog.component';
 import { LoadingState } from '@/components/loading-state.component';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { NAV_ITEMS } from './navigation';
+import { useInboxSummaryQuery } from '@/messaging/conversations.query';
+import { NAV, NAV_ITEMS } from './navigation';
 
 function NavList(props: { onNavigate?: () => void }) {
   const { data: me } = useMeQuery();
@@ -28,16 +39,70 @@ function NavList(props: { onNavigate?: () => void }) {
         >
           <item.icon className="size-4" aria-hidden />
           {item.label}
+          {item.to === NAV.conversations.to && <InboxBadge />}
         </NavLink>
       ))}
     </nav>
   );
 }
 
-/** Sidebar (desktop) / drawer (HP) + header berisi user, role, tombol keluar. */
-export function Layout() {
+/** Jumlah chat yang menunggu recruiter (diteruskan asisten / perlu review). */
+function InboxBadge() {
+  const { data } = useInboxSummaryQuery();
+  if (!data?.attention) return null;
+  return (
+    <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white">
+      <span aria-hidden>{data.attention}</span>
+      <span className="sr-only">{data.attention} perlu tindakan</span>
+    </span>
+  );
+}
+
+/** Menu akun di header: profil, ganti password, keluar. */
+function AccountMenu() {
   const { data: me } = useMeQuery();
   const logout = useLogoutMutation();
+  const [dialog, setDialog] = useState<'profile' | 'password' | null>(null);
+  const close = (o: boolean) => !o && setDialog(null);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-auto min-w-0 gap-2 px-2 py-1" aria-label="Menu akun">
+            <span className="min-w-0 text-right leading-tight">
+              <span className="block truncate text-sm font-medium">{me?.name}</span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                {me ? (ROLE_LABEL[me.role] ?? me.role) : ''}
+              </span>
+            </span>
+            <ChevronDown className="size-4 shrink-0" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
+            {me?.email}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setDialog('profile')}>
+            <UserPen /> Edit profil
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog('password')}>
+            <KeyRound /> Ganti password
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
+            <LogOut /> Keluar
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ProfileDialog open={dialog === 'profile'} onOpenChange={close} />
+      <ChangePasswordDialog open={dialog === 'password'} onOpenChange={close} />
+    </>
+  );
+}
+
+/** Sidebar (desktop) / drawer (HP) + header berisi user, role, tombol keluar. */
+export function Layout() {
   const [open, setOpen] = useState(false);
 
   return (
@@ -62,21 +127,7 @@ export function Layout() {
             </SheetContent>
           </Sheet>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <div className="min-w-0 text-right leading-tight">
-              <p className="truncate text-sm font-medium">{me?.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {me ? (ROLE_LABEL[me.role] ?? me.role) : ''}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => logout.mutate()}
-              disabled={logout.isPending}
-            >
-              <LogOut /> <span className="hidden sm:inline">Keluar</span>
-              <span className="sr-only sm:hidden">Keluar</span>
-            </Button>
+            <AccountMenu />
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 p-3 sm:p-4 md:p-6">

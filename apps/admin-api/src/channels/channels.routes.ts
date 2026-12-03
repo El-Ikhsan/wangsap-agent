@@ -2,7 +2,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { WA_STATUSES } from '@recap/core';
 import type { AppDeps } from '../http/context.types';
 import { requirePermission } from '../http/require-permission.middleware';
-import { errors, json, jsonBody, newRouter, secured, UuidParam } from '../http/router';
+import { errors, json, jsonBody, newRouter, OkSchema, secured, UuidParam } from '../http/router';
 
 const Health = z.object({
   bot: z.string(),
@@ -18,6 +18,7 @@ const Bot = z
   .object({
     id: z.string(),
     name: z.string(),
+    owner_id: z.string(),
     owner_name: z.string(),
     phone_masked: z.string().nullable(),
     status: z.enum(WA_STATUSES).nullable(),
@@ -35,6 +36,25 @@ const MoveNumber = z
     reason: z.enum(['banned', 'retired']).default('banned'),
   })
   .openapi('MoveNumber');
+
+const CreateBot = z
+  .object({
+    name: z.string().trim().min(1, 'nama bot wajib diisi').max(80),
+    owner_id: z.uuid('pilih pemilik bot'),
+    phone: z.string().min(6, 'nomor terlalu pendek').max(25),
+  })
+  .openapi('CreateBot');
+
+const LinkState = z
+  .object({
+    status: z.enum(WA_STATUSES),
+    phone_masked: z.string(),
+    qr: z.string().nullable().openapi({ description: 'Isi QR (teks) untuk dirender klien' }),
+    qr_updated_at: z.string().nullable().openapi({ format: 'date-time' }),
+    last_connected_at: z.string().nullable().openapi({ format: 'date-time' }),
+    last_error: z.string().nullable(),
+  })
+  .openapi('BotLinkState');
 
 const isoOrNull = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
@@ -60,6 +80,7 @@ export const channelRoutes = (deps: AppDeps) =>
             items: rows.map((r) => ({
               id: r.id,
               name: r.name,
+              owner_id: r.ownerId,
               owner_name: r.ownerName,
               phone_masked: r.phoneMasked,
               status: r.status,
@@ -72,6 +93,101 @@ export const channelRoutes = (deps: AppDeps) =>
           },
           200,
         );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/',
+        tags: ['channels'],
+        summary: 'Buat bot + nomor baru (channel:manage)',
+        description: 'Nomor menunggu scan QR — ambil QR lewat GET /{botId}/link.',
+        security: secured,
+        middleware: [requirePermission('channel:manage')] as const,
+        request: { body: jsonBody(CreateBot) },
+        responses: {
+          201: json(z.object({ bot_id: z.string() }), 'Bot dibuat'),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+          409: errors[409],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        const res = await deps.services.channels.channels.createBot(c.get('session').viewer, {
+          name: b.name,
+          ownerId: b.owner_id,
+          phone: b.phone,
+        });
+        return c.json({ bot_id: res.botId }, 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/{botId}/link',
+        tags: ['channels'],
+        summary: 'Status penautan & QR (admin atau pemilik bot)',
+        description: 'Dipoll tiap beberapa detik selama dialog "Hubungkan WhatsApp" terbuka.',
+        security: secured,
+        request: { params: z.object({ botId: UuidParam }) },
+        responses: {
+          200: json(z.object({ link: LinkState.nullable() }), 'Status penautan'),
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+        },
+      }),
+      async (c) => {
+        const s = await deps.services.channels.channels.linkState(
+          c.get('session').viewer,
+          c.req.valid('param').botId,
+        );
+        // QR = kredensial sementara: jangan disimpan cache browser/proxy.
+        c.header('Cache-Control', 'no-store');
+        return c.json(
+          {
+            link: s
+              ? {
+                  status: s.status,
+                  phone_masked: s.phoneMasked,
+                  qr: s.qr,
+                  qr_updated_at: isoOrNull(s.qrUpdatedAt),
+                  last_connected_at: isoOrNull(s.lastConnectedAt),
+                  last_error: s.lastError,
+                }
+              : null,
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/{botId}/relink',
+        tags: ['channels'],
+        summary: 'Tautkan ulang nomor yang sama (channel:manage)',
+        description: 'Sesi WhatsApp lama diputus; scan QR baru dari HP nomor tersebut.',
+        security: secured,
+        middleware: [requirePermission('channel:manage')] as const,
+        request: { params: z.object({ botId: UuidParam }) },
+        responses: {
+          200: json(OkSchema, 'Menunggu scan QR'),
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+          409: errors[409],
+        },
+      }),
+      async (c) => {
+        await deps.services.channels.channels.relinkBot(
+          c.get('session').viewer,
+          c.req.valid('param').botId,
+        );
+        return c.json({ ok: true as const }, 200);
       },
     )
     .openapi(

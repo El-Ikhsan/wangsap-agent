@@ -55,3 +55,16 @@ export const ROLE_LABEL: Record<string, string> = {
   recruiter: 'Recruiter',
   supervisor: 'Supervisor',
 };
+
+/** Edit profil sendiri; cache /auth/me langsung diganti dengan profil terbaru. */
+export function useUpdateProfileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (o: { name?: string; email?: string; current_password?: string }) =>
+      unwrap(api.api.auth.me.$patch({ json: o })),
+    onSuccess: (me) => {
+      qc.setQueryData(meQuery.queryKey, me);
+      void qc.invalidateQueries({ queryKey: ['users'] });
+    },
+  });
+}

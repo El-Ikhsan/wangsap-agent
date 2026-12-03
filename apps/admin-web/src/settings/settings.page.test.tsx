@@ -81,8 +81,8 @@ describe('Pengaturan', () => {
   it('saklar Gemini meminta konfirmasi (data dikirim ke Google) sebelum disimpan', async () => {
     const { calls } = mockApi(handlers());
     renderApp('/settings');
-    await screen.findByText('Klasifikasi dengan Gemini (AI Google)');
-    const c = card('Klasifikasi dengan Gemini (AI Google)');
+    await screen.findByText('AI Gemini (asisten & klasifikasi)');
+    const c = card('AI Gemini (asisten & klasifikasi)');
     await userEvent.click(within(c).getByRole('switch'));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('dikirim ke Google');

@@ -7,25 +7,25 @@ Modular monolith: satu Postgres, empat proses kecil, satu inti domain.
 
 ## Tech stack
 
-| Lapisan                       | Pilihan                                               | Catatan                                                             |
-| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| Runtime                       | **Node.js 26 LTS** + **TypeScript** (strict)          | `.nvmrc`; minimal Node 24. Semua app berjalan di Node               |
-| Package manager & task runner | **Bun** (workspaces)                                  | `apps/*` + `packages/*`, lockfile `bun.lock`                        |
-| WhatsApp                      | **Baileys v7** (`baileys`)                            | Di balik port `ChannelProvider` → bisa ganti ke WhatsApp Cloud API  |
-| Database                      | **PostgreSQL 18**                                     | Satu-satunya penyimpanan, termasuk queue & auth WA                  |
-| ORM / query                   | **Drizzle ORM** (`node-postgres`)                     | Skema TypeScript = sumber kebenaran; tipe langsung dari skema       |
-| Migrasi                       | **drizzle-kit** `generate` + migrator Drizzle         | File SQL di-review & di-commit; production tanpa drizzle-kit        |
-| Job queue                     | **pg-boss**                                           | Klasifikasi, pengingat H-1 (cron) — tanpa Redis                     |
-| MCP                           | **@modelcontextprotocol/sdk** (Streamable HTTP)       | Adapter read-only untuk Claude/agent                                |
-| Admin                         | **commander** (CLI) + **Admin UI** (React + Vite)     | UI: `apps/admin-web` (Hono RPC, shadcn/ui, TanStack Query) — ADR-16 |
-| Validasi & config             | **zod**                                               | Env divalidasi saat start                                           |
-| Logging                       | **pino** (JSON)                                       | Nomor & isi pesan di-redact                                         |
-| Klasifikasi intent            | Aturan → **ONNX** (ML ringan) → **Gemini** (opsional) | ML dilatih dengan Python/scikit-learn di luar server                |
-| Test                          | **node:test** via **tsx**                             | Core murni → tes cepat tanpa DB                                     |
-| Lint/format                   | **Biome**                                             | + **dependency-cruiser** untuk aturan arsitektur                    |
-| Build                         | **tsup**                                              | Bundle per app ke `dist/`                                           |
-| Deploy                        | **Docker Compose** + **Caddy** (HTTPS)                | Satu VPS 2 vCPU / 4 GB                                              |
-| CI                            | **GitHub Actions**                                    | lint → typecheck → arch → test dengan Postgres                      |
+| Lapisan                       | Pilihan                                               | Catatan                                                                     |
+| ----------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| Runtime                       | **Node.js 26 LTS** + **TypeScript** (strict)          | `.nvmrc`; minimal Node 24. Semua app berjalan di Node                       |
+| Package manager & task runner | **Bun** (workspaces)                                  | `apps/*` + `packages/*`, lockfile `bun.lock`                                |
+| WhatsApp                      | **Baileys v7** (`baileys`)                            | Di balik port `ChannelProvider` → bisa ganti ke WhatsApp Cloud API          |
+| Database                      | **PostgreSQL 18**                                     | Satu-satunya penyimpanan, termasuk queue & auth WA                          |
+| ORM / query                   | **Drizzle ORM** (`node-postgres`)                     | Skema TypeScript = sumber kebenaran; tipe langsung dari skema               |
+| Migrasi                       | **drizzle-kit** `generate` + migrator Drizzle         | File SQL di-review & di-commit; production tanpa drizzle-kit                |
+| Job queue                     | **pg-boss**                                           | Klasifikasi, pengingat H-1 (cron) — tanpa Redis                             |
+| MCP                           | **@modelcontextprotocol/sdk** (Streamable HTTP)       | Adapter read-only untuk Claude/agent                                        |
+| Admin                         | **Admin UI** (React + Vite) + CLI darurat (commander) | UI: `apps/admin-web` (Hono RPC, shadcn/ui, TanStack Query) — ADR-16, ADR-17 |
+| Validasi & config             | **zod**                                               | Env divalidasi saat start                                                   |
+| Logging                       | **pino** (JSON)                                       | Nomor & isi pesan di-redact                                                 |
+| Klasifikasi intent            | Aturan → **ONNX** (ML ringan) → **Gemini** (opsional) | ML dilatih dengan Python/scikit-learn di luar server                        |
+| Test                          | **node:test** via **tsx**                             | Core murni → tes cepat tanpa DB                                             |
+| Lint/format                   | **Biome**                                             | + **dependency-cruiser** untuk aturan arsitektur                            |
+| Build                         | **tsup**                                              | Bundle per app ke `dist/`                                                   |
+| Deploy                        | **Docker Compose** + **Caddy** (HTTPS)                | Satu VPS 2 vCPU / 4 GB                                                      |
+| CI                            | **GitHub Actions**                                    | lint → typecheck → arch → test dengan Postgres                              |
 
 ---
 
@@ -41,7 +41,7 @@ recruiter-recap/
 │  ├─ mcp-server/src/            # tool MCP read-only: <modul>/*.tools, access/token.middleware
 │  ├─ admin-api/src/             # REST untuk Admin UI: <modul>/*.routes, http/*.middleware, app.ts
 │  ├─ admin-web/src/             # Admin UI (SPA): <modul>/*.page|component|query|schema, app/, lib/, components/
-│  └─ admin/src/                 # CLI operasi berisiko: commands/<modul>.commands, cli/
+│  └─ admin/src/                 # CLI darurat (bootstrap admin, pemulihan akses, seed dev) — ADR-17
 ├─ packages/                     # kode bersama (tidak di-deploy sendiri)
 │  ├─ core/src/<modul>/          # ★ tipe, port, rules, konstanta, template. TANPA dependensi npm & I/O
 │  ├─ services/src/<modul>/      # use case (*.service) dipakai CLI/MCP/API/worker; hanya bergantung pada port core
@@ -66,7 +66,7 @@ recruiter-recap/
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
 | `access`         | recruiter, role, izin (`can`, `ownerScope`), session, login, audit log                               |
 | `channels`       | bot, nomor WA (`wa_accounts`), auth state WA, kesehatan nomor, migrasi nomor, port `ChannelProvider` |
-| `messaging`      | kontak, percakapan, pesan, outbox, template balasan, teks pesan ke kandidat, auto-reply              |
+| `messaging`      | kontak, percakapan, pesan, outbox, FAQ, asisten WhatsApp (ADR-18), teks pesan ke kandidat            |
 | `attendance`     | posisi, slot, undangan, event undangan, aturan RSVP, kehadiran, pengingat H-1, antrean review        |
 | `classification` | port klasifier, klasifier aturan, rantai klasifier (ONNX/Gemini ada di `packages/ai`)                |
 | `recap`          | rekap, detail, export                                                                                |
@@ -150,55 +150,59 @@ bun run db:migrate           # jalankan migrasi
 bun run db:test              # uji kontrak skema — harus "SEMUA LOLOS"
 bun run db:seed              # admin@example.com, posisi A/B, template, pengaturan default
 
-# 5. Nomor WhatsApp uji
-bun run admin bot:create --name "Bot Dev" --owner admin@example.com --phone 0812xxxxxxx
+# 5. Admin pertama (sekali saja; selebihnya lewat Admin UI)
+bun run admin user:create-admin --email admin@contoh.id --name "Admin"
 
 # 6. Jalankan semua app (hot reload)
-bun run dev                  # QR muncul di terminal gateway → scan dari HP uji
+bun run dev
+# Admin UI → Nomor WhatsApp → Tambah bot → scan QR yang tampil di browser
 ```
 
 ### Admin UI
 
 `bun run dev` ikut menjalankan Vite di **http://localhost:5173** (proxy `/api` → admin-api :3200).
-Akun dev dari `db:seed` (`admin@example.com`, `sari@example.com`) belum punya password:
-`bun run admin user:set-password --email admin@example.com`.
+Semua pekerjaan sehari-hari dilakukan di sini, termasuk menambah bot dan **scan QR WhatsApp di
+browser** (gateway menyimpan QR terbaru di DB; bot baru dijalankan otomatis dalam ±5 detik, tanpa
+restart). Akun dev dari `db:seed` (`admin@example.com`, `sari@example.com`) belum punya password —
+atur dari menu Pengguna, atau dengan CLI darurat `bun run admin user:set-password --email …`.
 
-| Menu                                            | Route                   | Izin                                |
-| ----------------------------------------------- | ----------------------- | ----------------------------------- |
-| Ringkasan                                       | `/`                     | `recap:own` / `recap:all`           |
-| Rekap (+ Export CSV: `export:all`)              | `/recap`                | `recap:own` / `recap:all`           |
-| Antrean Review                                  | `/review`               | `review:own` / `review:all`         |
-| Jadwal & Undangan                               | `/slots`, `/slots/:id`  | `invite:own` / `invite:all`         |
-| Kehadiran hari-H                                | `/slots/:id/attendance` | `attendance:own` / `attendance:all` |
-| Nomor WhatsApp (Pindah nomor: `channel:manage`) | `/channels`             | `health:own` / `health:all`         |
-| Pengaturan                                      | `/settings`             | `settings:manage`                   |
+| Menu                                                                                                        | Route                   | Izin                                |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------- |
+| Ringkasan                                                                                                   | `/`                     | `recap:own` / `recap:all`           |
+| Rekap (+ Export CSV: `export:all`)                                                                          | `/recap`                | `recap:own` / `recap:all`           |
+| Antrean Review                                                                                              | `/review`               | `review:own` / `review:all`         |
+| Jadwal & Undangan                                                                                           | `/slots`, `/slots/:id`  | `invite:own` / `invite:all`         |
+| Kehadiran hari-H                                                                                            | `/slots/:id/attendance` | `attendance:own` / `attendance:all` |
+| Nomor WhatsApp (tambah bot, tautkan ulang, pindah nomor: `channel:manage`; scan QR: admin atau pemilik bot) | `/channels`             | `health:own` / `health:all`         |
+| Percakapan (semua chat, eskalasi asisten, balas dari browser, tandai selesai, "tidak merespons >24 jam")    | `/conversations`        | `review:own` / `review:all`         |
+| Asisten (profil, jam kerja, pesan tunggu, FAQ — global oleh admin, per bot oleh pemiliknya)                 | `/assistant`            | `invite:own` / `invite:all`         |
+| Pengguna (tambah, role, password, keluarkan sesi)                                                           | `/users`                | `users:manage`                      |
+| Pengaturan (+ posisi)                                                                                       | `/settings`             | `settings:manage`                   |
+| Ganti password sendiri (tombol di header)                                                                   | —                       | semua                               |
 
 Production: Caddy menyajikan build SPA (`infra/docker/caddy.Dockerfile`); isi `.env.production` dari
 `.env.production.example`.
 
 ### Mencoba alur lengkap
 
-```bash
-bun run admin slot:create --position A --at 2026-12-03T09:00:00+07:00 --location "Kantor Cikarang" --by admin@example.com
-bun run admin invite --bot <bot_id> --slot <slot_id> --phone 0857xxxxxxx --name "Rina" --by admin@example.com
-# Balas dari HP kandidat uji: "siap kak" → cek tabel invitations: rsvp_status = confirmed
-```
+Di Admin UI: **Jadwal & Undangan** → Buat slot → buka slot → undang nomor kandidat uji. Balas dari HP
+kandidat uji: "siap kak" → menu **Rekap**: status `confirmed`.
 
 Rekap via Claude Desktop: tambahkan MCP server remote `http://localhost:3100/mcp`
 dengan header `Authorization: Bearer dev-token-admin`.
 
 ### Perintah harian
 
-| Perintah                                 | Fungsi                                                                              |
-| ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| `bun run dev`                            | Semua app dengan hot reload (`dev:gateway`, `dev:worker`, `dev:mcp` untuk satu app) |
-| `bun run test`                           | Unit test (core tanpa DB, < 1 detik)                                                |
-| `bun run check`                          | lint + typecheck + aturan arsitektur + nama file + test (sama dengan CI)            |
-| `bun run docs:tree`                      | Tulis ulang `docs/STRUKTUR.md` (pohon file yang dilacak git)                        |
-| `bun run db:generate --name <nama>`      | Setelah mengubah `packages/db/src/schema/` → file migrasi baru (review dulu!)       |
-| `bun run db:migrate` / `bun run db:test` | Terapkan migrasi / uji kontrak skema                                                |
-| `bun run db:studio`                      | Drizzle Studio — lihat & edit data lokal di browser                                 |
-| `bun run admin <perintah> --help`        | Operasi admin                                                                       |
+| Perintah                                 | Fungsi                                                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `bun run dev`                            | Semua app dengan hot reload (`dev:gateway`, `dev:worker`, `dev:mcp` untuk satu app)       |
+| `bun run test`                           | Unit test (core tanpa DB, < 1 detik)                                                      |
+| `bun run check`                          | lint + typecheck + aturan arsitektur + nama file + test (sama dengan CI)                  |
+| `bun run docs:tree`                      | Tulis ulang `docs/STRUKTUR.md` (pohon file yang dilacak git)                              |
+| `bun run db:generate --name <nama>`      | Setelah mengubah `packages/db/src/schema/` → file migrasi baru (review dulu!)             |
+| `bun run db:migrate` / `bun run db:test` | Terapkan migrasi / uji kontrak skema                                                      |
+| `bun run db:studio`                      | Drizzle Studio — lihat & edit data lokal di browser                                       |
+| `bun run admin --help`                   | CLI darurat: `user:create-admin`, `user:set-password`, `user:revoke-sessions`, `seed:dev` |
 
 ### Cek pertama setelah `bun run bootstrap`
 
@@ -233,3 +237,5 @@ Yang **perlu dicek pertama kali** (`bun run typecheck`, lalu sesuaikan bila API 
 - **Commit**: Conventional Commits (`feat:`, `fix:`, `chore:` …).
 
 Panduan operasional (tambah nomor, nomor banned, saklar Gemini, restore): `docs/runbooks/operasional.md`.
+Menjalankan semua service secara manual, memperbarui Docker Compose, dan menguji image Caddy:
+`docs/runbooks/menjalankan-lokal.md`.

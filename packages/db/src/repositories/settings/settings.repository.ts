@@ -63,6 +63,26 @@ export class SettingsRepository implements SettingsStore {
     this.cache.clear();
   }
 
+  async unset(o: { key: string; botId?: string; actorId: string; source?: 'admin' | 'ui' }) {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(appSettings)
+        .where(
+          and(
+            eq(appSettings.key, o.key),
+            o.botId ? eq(appSettings.botId, o.botId) : isNull(appSettings.botId),
+          ),
+        );
+      await tx.insert(auditLog).values({
+        recruiterId: o.actorId,
+        source: o.source ?? 'admin',
+        action: 'settings:unset',
+        params: { key: o.key, botId: o.botId ?? null },
+      });
+    });
+    this.cache.clear();
+  }
+
   /** Semua pengaturan (global + per bot) untuk halaman admin. */
   async list(): Promise<SettingRow[]> {
     return this.db

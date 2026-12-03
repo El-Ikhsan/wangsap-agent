@@ -32,6 +32,25 @@ const LoginBody = z
 
 const INVALID = 'email atau password salah';
 
+const UpdateProfileBody = z
+  .object({
+    name: z.string().trim().min(1, 'nama wajib diisi').max(120).optional(),
+    email: z.email('email tidak valid').max(254).optional(),
+    current_password: z
+      .string()
+      .max(200)
+      .optional()
+      .openapi({ description: 'Wajib bila email diganti' }),
+  })
+  .openapi('UpdateProfileRequest');
+
+const ChangePasswordBody = z
+  .object({
+    current_password: z.string().min(1, 'password saat ini wajib diisi').max(200),
+    new_password: z.string().min(10, 'password baru minimal 10 karakter').max(200),
+  })
+  .openapi('ChangePasswordRequest');
+
 export const authRoutes = (deps: AppDeps) =>
   newRouter()
     .openapi(
@@ -99,4 +118,59 @@ export const authRoutes = (deps: AppDeps) =>
         responses: { 200: json(MeSchema, 'User aktif'), 401: errors[401] },
       }),
       (c) => c.json(me(c.get('session')), 200),
+    )
+    .openapi(
+      createRoute({
+        method: 'patch',
+        path: '/me',
+        tags: ['auth'],
+        summary: 'Edit profil sendiri (nama, email)',
+        description: 'Ganti email wajib menyertakan current_password.',
+        security: secured,
+        request: { body: jsonBody(UpdateProfileBody) },
+        responses: {
+          200: json(MeSchema, 'Profil terbaru'),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+          409: errors[409],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        const s = c.get('session');
+        await deps.services.access.users.updateOwnProfile(s.viewer, {
+          name: b.name,
+          email: b.email,
+          currentPassword: b.current_password,
+        });
+        const fresh = await deps.services.access.users.profile(s.viewer);
+        return c.json(me({ viewer: s.viewer, name: fresh.name, email: fresh.email }), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/password',
+        tags: ['auth'],
+        summary: 'Ganti password sendiri',
+        description: 'Semua sesi (termasuk sesi ini) dicabut — login ulang dengan password baru.',
+        security: secured,
+        request: { body: jsonBody(ChangePasswordBody) },
+        responses: {
+          200: json(OkSchema, 'Password diganti'),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        await deps.services.access.users.changeOwnPassword(c.get('session').viewer, {
+          current: b.current_password,
+          next: b.new_password,
+        });
+        clearSessionCookie(c, deps);
+        return c.json({ ok: true as const }, 200);
+      },
     );

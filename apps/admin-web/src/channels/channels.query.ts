@@ -36,3 +36,39 @@ export function useMoveNumberMutation() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['channels'] }),
   });
 }
+
+export type BotLink = NonNullable<
+  InferResponseType<(typeof api.api.channels)[':botId']['link']['$get'], 200>['link']
+>;
+
+/**
+ * Status penautan + QR. Dipoll tiap 2 detik selama dialog terbuka (QR berganti ±20 detik);
+ * berhenti sendiri setelah nomor terhubung.
+ */
+export const useBotLinkQuery = (botId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['channels', 'link', botId],
+    queryFn: async () =>
+      (await unwrap(api.api.channels[':botId'].link.$get({ param: { botId } }))).link,
+    enabled,
+    gcTime: 0, // QR = kredensial sementara; jangan disimpan di cache setelah dialog ditutup
+    refetchInterval: (q) => (q.state.data?.status === 'active' ? false : 2_000),
+  });
+
+export function useCreateBotMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (o: { name: string; owner_id: string; phone: string }) =>
+      unwrap(api.api.channels.$post({ json: o })),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['channels'] }),
+  });
+}
+
+export function useRelinkMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (botId: string) =>
+      unwrap(api.api.channels[':botId'].relink.$post({ param: { botId } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['channels'] }),
+  });
+}

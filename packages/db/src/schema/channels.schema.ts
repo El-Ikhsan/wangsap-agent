@@ -4,14 +4,19 @@ import { bytea, createdAt, ddl, inList, tstz } from './_helpers';
 import { recruiters } from './access.schema';
 
 /** Identitas permanen bot. Semua history menempel ke sini, bukan ke nomor. */
-export const bots = pgTable('bots', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  ownerId: uuid('owner_id')
-    .notNull()
-    .references(() => recruiters.id),
-  createdAt: createdAt(),
-});
+export const bots = pgTable(
+  'bots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => recruiters.id),
+    createdAt: createdAt(),
+  },
+  // Satu akun = satu bot WhatsApp (keputusan produk 2026-12).
+  (t) => [uniqueIndex('bots_owner_unique').on(t.ownerId)],
+);
 
 /** Channel (nomor WA) yang bisa berganti. */
 export const waAccounts = pgTable(
@@ -26,6 +31,9 @@ export const waAccounts = pgTable(
     status: text('status').$type<(typeof WA_STATUSES)[number]>().notNull().default('pending_qr'),
     lastConnectedAt: tstz('last_connected_at'),
     lastError: text('last_error'),
+    /** QR terakhir dari gateway (berganti ±20 detik) untuk ditampilkan di Admin UI; null setelah tertaut. */
+    qrCode: text('qr_code'),
+    qrUpdatedAt: tstz('qr_updated_at'),
     createdAt: createdAt(),
     retiredAt: tstz('retired_at'),
   },

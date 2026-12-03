@@ -22,6 +22,13 @@ const SlotsPage = lazy(() =>
 const ChannelsPage = lazy(() =>
   import('@/channels/channels.page').then((m) => ({ default: m.ChannelsPage })),
 );
+const AssistantPage = lazy(() =>
+  import('@/messaging/assistant.page').then((m) => ({ default: m.AssistantPage })),
+);
+const ConversationsPage = lazy(() =>
+  import('@/messaging/conversations.page').then((m) => ({ default: m.ConversationsPage })),
+);
+const UsersPage = lazy(() => import('@/access/users.page').then((m) => ({ default: m.UsersPage })));
 const SettingsPage = lazy(() =>
   import('@/settings/settings.page').then((m) => ({ default: m.SettingsPage })),
 );
@@ -53,6 +60,11 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: guarded(NAV.overview, <OverviewPage />) },
       { path: 'recap', element: guarded(NAV.recap, <RecapPage />) },
+      { path: 'conversations', element: guarded(NAV.conversations, <ConversationsPage />) },
+      {
+        path: 'conversations/:id',
+        element: guarded(NAV.conversations, <ConversationsPage />),
+      },
       { path: 'review', element: guarded(NAV.review, <ReviewPage />) },
       { path: 'slots', element: guarded(NAV.slots, <SlotsPage />) },
       { path: 'slots/:id', element: guarded(NAV.slots, <SlotDetailPage />) },
@@ -65,6 +77,8 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: 'channels', element: guarded(NAV.channels, <ChannelsPage />) },
+      { path: 'assistant', element: guarded(NAV.assistant, <AssistantPage />) },
+      { path: 'users', element: guarded(NAV.users, <UsersPage />) },
       { path: 'settings', element: guarded(NAV.settings, <SettingsPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],

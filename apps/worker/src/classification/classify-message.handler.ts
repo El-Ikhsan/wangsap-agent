@@ -1,6 +1,6 @@
 import type { Logger } from '@recap/config';
-import type { MessageStore } from '@recap/core';
-import type { AutoReplyService, InboundService } from '@recap/services';
+import { looksLikeQuestion, type MessageStore } from '@recap/core';
+import type { AgentReplyJob, InboundService } from '@recap/services';
 
 export interface ClassifyJob {
   messageId: string;
@@ -8,10 +8,15 @@ export interface ClassifyJob {
   contactId: string;
 }
 
+/**
+ * Pesan masuk: catat RSVP (klasifikasi) lalu serahkan ke asisten.
+ * Asisten dijalankan beberapa detik kemudian (antrean terpisah) agar pesan beruntun
+ * kandidat dijawab sekaligus.
+ */
 export function classifyMessageHandler(deps: {
   messages: Pick<MessageStore, 'getForClassification'>;
   attendance: InboundService;
-  replies: AutoReplyService;
+  scheduleAgent: (job: AgentReplyJob) => Promise<void>;
   log: Logger;
 }) {
   return async (job: ClassifyJob) => {
@@ -26,9 +31,16 @@ export function classifyMessageHandler(deps: {
     });
     deps.log.info({ messageId: msg.id, outcome: outcome.kind }, 'pesan diklasifikasi');
 
-    const wantsReply =
+    const isQuestion =
       outcome.kind === 'route_to_reply' ||
-      ((outcome.kind === 'updated' || outcome.kind === 'unchanged') && outcome.routeToReply);
-    if (wantsReply) await deps.replies.handleQuestion(msg.conversationId, msg.body, job.botId);
+      ((outcome.kind === 'updated' || outcome.kind === 'unchanged') && outcome.routeToReply) ||
+      (outcome.kind === 'no_active_invitation' && looksLikeQuestion(msg.body));
+
+    await deps.scheduleAgent({
+      conversationId: msg.conversationId,
+      botId: job.botId,
+      messageId: msg.id,
+      isQuestion,
+    });
   };
 }

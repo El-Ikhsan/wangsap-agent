@@ -22,4 +22,5 @@ ENV NODE_ENV=production APP=${APP}
 WORKDIR /repo
 COPY --from=build --chown=node:node /repo /repo
 USER node
-CMD ["sh", "-c", "node --enable-source-maps apps/${APP}/dist/index.js"]
+# exec → node jadi PID 1 dan menerima SIGTERM (shutdown rapi: tutup socket WA, lepas kunci gateway).
+CMD ["sh", "-c", "exec node --enable-source-maps apps/${APP}/dist/index.js"]

@@ -1,11 +1,13 @@
 /**
  * worker — composition root.
- * Menjalankan job: klasifikasi pesan masuk, pengingat H-1, dan (nanti) job lain.
+ * Menjalankan job: klasifikasi pesan masuk, asisten WhatsApp, dan pengingat H-1.
  */
+
+import { GeminiAgentResponder } from '@recap/ai';
 import { createLogger, loadEnv } from '@recap/config';
 import { systemClock } from '@recap/core';
 import { createDb, createRepositories } from '@recap/db';
-import { AutoReplyService, InboundService } from '@recap/services';
+import { type AgentReplyJob, AgentReplyService, InboundService } from '@recap/services';
 import { PgBoss } from 'pg-boss';
 import { h1ReminderHandler } from './attendance/h1-reminder.handler';
 import { buildClassifier } from './classification/classifier.factory';
@@ -13,9 +15,13 @@ import {
   type ClassifyJob,
   classifyMessageHandler,
 } from './classification/classify-message.handler';
+import { agentReplyHandler } from './messaging/agent-reply.handler';
 
 const CLASSIFY_QUEUE = 'classify-message';
 const REMINDER_QUEUE = 'send-reminders';
+const AGENT_QUEUE = 'agent-reply';
+/** Tunggu sebentar sebelum asisten membaca chat, agar pesan beruntun digabung. */
+const AGENT_DEBOUNCE_SECONDS = 8;
 
 const env = loadEnv();
 const log = createLogger('worker', env.LOG_LEVEL);
@@ -29,22 +35,44 @@ const attendance = new InboundService({
   clock: systemClock,
   minConfidence,
 });
-const replies = new AutoReplyService(repos.messaging, repos.settings.settings, log);
+const agent = new AgentReplyService({
+  conversations: repos.messaging.conversations,
+  outbox: repos.messaging.outbox,
+  settings: repos.settings.settings,
+  responder:
+    env.GEMINI_API_KEY && env.GEMINI_MODEL
+      ? new GeminiAgentResponder(env.GEMINI_API_KEY, env.GEMINI_MODEL)
+      : null,
+  clock: systemClock,
+  log,
+});
 
 const boss = new PgBoss(env.DATABASE_URL);
 boss.on('error', (e) => log.error({ err: e }, 'pg-boss error'));
 await boss.start();
 await boss.createQueue(CLASSIFY_QUEUE);
 await boss.createQueue(REMINDER_QUEUE);
+await boss.createQueue(AGENT_QUEUE);
 
 const classify = classifyMessageHandler({
   messages: repos.messaging.messages,
   attendance,
-  replies,
+  scheduleAgent: async (job) => {
+    await boss.send(AGENT_QUEUE, job, {
+      startAfter: AGENT_DEBOUNCE_SECONDS,
+      singletonKey: job.messageId,
+      retryLimit: 2,
+    });
+  },
   log,
 });
 await boss.work<ClassifyJob>(CLASSIFY_QUEUE, async (jobs) => {
   for (const job of jobs) await classify(job.data);
+});
+
+const reply = agentReplyHandler({ agent, log });
+await boss.work<AgentReplyJob>(AGENT_QUEUE, async (jobs) => {
+  for (const job of jobs) await reply(job.data);
 });
 
 // Pengingat H-1 setiap hari 07:00 WIB.

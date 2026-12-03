@@ -7,7 +7,6 @@ import {
   phoneFromJid,
 } from '@recap/core';
 import type { PgBoss } from 'pg-boss';
-import qrcode from 'qrcode-terminal';
 
 export const CLASSIFY_QUEUE = 'classify-message';
 
@@ -16,7 +15,7 @@ export class InboundHandler {
   constructor(
     private readonly repos: {
       messages: MessageStore;
-      channels: Pick<ChannelStore, 'recordConnection'>;
+      channels: Pick<ChannelStore, 'recordConnection' | 'relink'>;
     },
     private readonly boss: PgBoss,
     private readonly log: Logger,
@@ -28,11 +27,9 @@ export class InboundHandler {
       onAck: (e) => this.repos.messages.updateDelivery(e),
       onConnection: async (waAccountId, s) => {
         if (s.state === 'qr') {
-          this.log.warn(
-            { waAccountId },
-            'scan QR berikut dari WhatsApp di HP recruiter (Perangkat tertaut)',
-          );
-          qrcode.generate(s.qr, { small: true });
+          // QR ditampilkan di Admin UI (Nomor WhatsApp → Hubungkan), bukan di terminal.
+          await this.repos.channels.recordConnection(waAccountId, { state: 'qr', qr: s.qr });
+          this.log.info({ waAccountId }, 'QR baru tersedia di Admin UI');
           return;
         }
         if (s.state === 'open') {
@@ -43,14 +40,31 @@ export class InboundHandler {
           state: 'closed',
           error: `closed:${s.reason}${s.loggedOut ? ':logged_out' : ''}`,
         });
-        if (s.loggedOut) this.log.error({ waAccountId }, 'nomor logout/banned — lihat runbook');
+        if (s.loggedOut) {
+          // Perangkat dilepas dari HP / sesi dicabut WhatsApp. Channel baru (nomor sama) dibuat
+          // dalam status pending_qr → gateway menampilkan QR baru di Admin UI dalam ±5 detik.
+          // Bila nomornya diblokir, admin memakai "Pindah nomor".
+          const res = await this.repos.channels.relink({
+            waAccountId,
+            reason: `logged_out:${s.reason}`,
+            actorId: null,
+            source: 'system',
+          });
+          this.log.error(
+            { waAccountId, newWaAccountId: res?.newWaAccountId },
+            'nomor logout/terlepas — perlu scan QR ulang dari Admin UI (atau pindah nomor bila diblokir)',
+          );
+        }
       },
     };
   }
 
   private async onInbound(e: InboundEvent) {
-    const phoneE164 = phoneFromJid(e.fromJid);
-    const lid = e.fromJid.endsWith('@lid') ? e.fromJid : null;
+    // Pesan dari alamat LID membawa JID nomor di altJid (dan sebaliknya): ambil keduanya supaya
+    // balasan tetap tersambung ke kontak yang diundang lewat nomor telepon.
+    const jids = [e.fromJid, e.altJid].filter((j): j is string => Boolean(j));
+    const phoneE164 = jids.map(phoneFromJid).find((p) => p !== null) ?? null;
+    const lid = jids.find((j) => j.endsWith('@lid')) ?? null;
     if (!phoneE164 && !lid) {
       this.log.warn({ waAccountId: e.waAccountId }, 'JID tidak dikenali, pesan diabaikan');
       return;

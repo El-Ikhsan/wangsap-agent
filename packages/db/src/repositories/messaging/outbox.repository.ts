@@ -1,5 +1,5 @@
-import type { ClaimedOutbox, OutboxEntry, OutboxStore } from '@recap/core';
-import { eq, sql } from 'drizzle-orm';
+import type { ClaimedOutbox, OutboxEntry, OutboxStore, UnreadInbound } from '@recap/core';
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../../client';
 import { messages, outbox } from '../../schema';
 
@@ -27,7 +27,7 @@ export const CLAIM_SQL = `
     join conversations cv on true
     join contacts c on c.id = cv.contact_id
    where o.id = l.id and cv.id = o.conversation_id
-  returning o.id, o.body, o.conversation_id, r.wa_account_id,
+  returning o.id, o.kind, o.body, o.created_at, o.conversation_id, r.wa_account_id,
             case when c.phone_e164 is not null
                  then substr(c.phone_e164, 2) || '@s.whatsapp.net'
                  else c.wa_lid end as to_jid`;
@@ -54,6 +54,8 @@ export class OutboxRepository implements OutboxStore {
   }
 
   async markSent(item: ClaimedOutbox, waMessageId: string) {
+    // Balasan recruiter dari browser = balasan manusia (asisten menahan diri, eskalasi selesai).
+    const senderKind = item.kind === 'manual' ? 'human' : 'bot';
     await this.db.transaction(async (tx) => {
       const [msg] = await tx
         .insert(messages)
@@ -62,13 +64,17 @@ export class OutboxRepository implements OutboxStore {
           waAccountId: item.wa_account_id,
           waMessageId,
           direction: 'out',
-          senderKind: 'bot',
+          senderKind,
           type: 'text',
           body: item.body,
           deliveryStatus: 'sent',
           ts: new Date(),
         })
-        .onConflictDoNothing({ target: [messages.waAccountId, messages.waMessageId] })
+        // Gema pesan sendiri dari Baileys bisa tersimpan duluan sebagai 'human' → koreksi.
+        .onConflictDoUpdate({
+          target: [messages.waAccountId, messages.waMessageId],
+          set: { senderKind },
+        })
         .returning({ id: messages.id });
       await tx
         .update(outbox)
@@ -84,5 +90,56 @@ export class OutboxRepository implements OutboxStore {
          set status = case when attempts >= ${maxAttempts} then 'failed' else 'pending' end,
              not_before = now() + make_interval(mins => least(attempts * 2, 30))
        where id = ${id}`);
+  }
+
+  async markDone(id: string) {
+    await this.db.update(outbox).set({ status: 'sent' }).where(eq(outbox.id, id));
+  }
+
+  async markCancelled(id: string) {
+    await this.db.update(outbox).set({ status: 'cancelled' }).where(eq(outbox.id, id));
+  }
+
+  async humanReplySince(conversationId: string, since: Date): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          eq(messages.senderKind, 'human'),
+          isNotNull(messages.body),
+          gt(messages.ts, since),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
+
+  async unreadInbound(conversationId: string): Promise<UnreadInbound[]> {
+    return this.db
+      .select({
+        id: messages.id,
+        waMessageId: messages.waMessageId,
+        remoteJid: sql<string | null>`${messages.raw} -> 'key' ->> 'remoteJid'`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          eq(messages.direction, 'in'),
+          or(isNull(messages.deliveryStatus), sql`${messages.deliveryStatus} <> 'read'`),
+          sql`${messages.ts} > now() - interval '3 days'`,
+        ),
+      )
+      .limit(50);
+  }
+
+  async markInboundRead(messageIds: string[]) {
+    if (messageIds.length === 0) return;
+    await this.db
+      .update(messages)
+      .set({ deliveryStatus: 'read' })
+      .where(inArray(messages.id, messageIds));
   }
 }

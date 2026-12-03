@@ -34,6 +34,7 @@ export class ChannelHealthRepository implements ChannelHealthStore {
     const rows = rowsOf<{
       id: string;
       name: string;
+      owner_id: string;
       owner_name: string;
       phone_e164: string | null;
       status: WaStatus | null;
@@ -44,7 +45,7 @@ export class ChannelHealthRepository implements ChannelHealthStore {
       outbox_failed: number;
     }>(
       await this.db.execute(sql`
-        select b.id, b.name, r.name as owner_name, wa.phone_e164, wa.status,
+        select b.id, b.name, b.owner_id, r.name as owner_name, wa.phone_e164, wa.status,
                wa.last_connected_at, wa.last_error,
                (select count(*) from messages m join conversations cv on cv.id = m.conversation_id
                  where cv.bot_id = b.id and m.direction = 'in'
@@ -69,6 +70,7 @@ export class ChannelHealthRepository implements ChannelHealthStore {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
+      ownerId: r.owner_id,
       ownerName: r.owner_name,
       phoneMasked: r.phone_e164 ? maskPhone(r.phone_e164) : null,
       status: r.status,

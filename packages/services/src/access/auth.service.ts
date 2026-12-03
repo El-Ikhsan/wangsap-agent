@@ -87,13 +87,6 @@ export function createAuthService(
   const ttlMs = opts.ttlMs ?? SESSION_TTL_MS;
 
   return {
-    /** Cari viewer dari email — dipakai adapter yang mengidentifikasi user lewat email (CLI). */
-    async viewerByEmail(email: string): Promise<Viewer> {
-      const v = await deps.recruiters.findViewerByEmail(email);
-      if (!v) throw new NotFoundError(`recruiter ${email} tidak ditemukan`);
-      return v;
-    },
-
     /**
      * Login email + password. Gagal (email tak dikenal, password belum diset, salah)
      * selalu `null` — pemanggil menampilkan pesan generik.
@@ -187,6 +180,26 @@ export function createAuthService(
         params: { revokedSessions: revoked },
       });
       return { revokedSessions: revoked };
+    },
+
+    /**
+     * Operator (CLI darurat): buat admin pertama. Email yang sudah ada ditolak — untuk akun
+     * yang sudah ada pakai setPassword.
+     */
+    async createAdmin(o: { name: string; email: string; password: string }) {
+      const email = o.email.trim().toLowerCase();
+      if (await deps.recruiters.findCredentialsByEmail(email))
+        throw new ValidationError(`${email} sudah terdaftar — pakai user:set-password`);
+      if (o.password.length < MIN_PASSWORD_LENGTH)
+        throw new ValidationError(`password minimal ${MIN_PASSWORD_LENGTH} karakter`);
+      const id = await deps.recruiters.create({
+        name: o.name.trim() || email,
+        email,
+        role: 'admin',
+        passwordHash: await hashPassword(o.password),
+      });
+      await deps.audit.audit({ recruiterId: id, source: 'admin', action: 'user:create-admin' });
+      return { id, email };
     },
 
     purgeExpired: () => deps.sessions.purgeExpired(clock.now()),

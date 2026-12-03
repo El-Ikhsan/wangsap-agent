@@ -13,6 +13,9 @@ function validateSetting(key: string, value: unknown) {
     );
   }
   const expected = typeof KNOWN_SETTINGS.get(key);
+  if (expected === 'object') {
+    throw new ValidationError(`${key} diatur lewat halaman Asisten, bukan Pengaturan`);
+  }
   if (typeof value !== expected || (expected === 'number' && !Number.isFinite(value))) {
     throw new ValidationError(`nilai ${key} harus bertipe ${expected}`);
   }
@@ -23,7 +26,7 @@ export function createSettingsService(
   deps: { settings: Pick<SettingsStore, 'set' | 'list'> },
   ctx: ServiceContext,
 ) {
-  /** API: nilai sudah berupa JSON. */
+  /** Nilai sudah berupa JSON (dari Admin API). */
   const setSettingValue = async (
     viewer: Viewer,
     o: { key: string; value: unknown; botId?: string },
@@ -43,17 +46,6 @@ export function createSettingsService(
     async listSettings(viewer: Viewer) {
       assertCan(viewer, 'settings:manage');
       return deps.settings.list();
-    },
-
-    /** CLI: `value` berupa teks JSON; bila bukan JSON valid disimpan sebagai string apa adanya. */
-    async setSetting(viewer: Viewer, o: { key: string; value: string; botId?: string }) {
-      let value: unknown;
-      try {
-        value = JSON.parse(o.value);
-      } catch {
-        value = o.value;
-      }
-      await setSettingValue(viewer, { key: o.key, value, ...(o.botId ? { botId: o.botId } : {}) });
     },
 
     setSettingValue,

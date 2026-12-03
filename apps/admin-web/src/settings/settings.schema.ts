@@ -17,20 +17,15 @@ type Meta =
 export const SETTING_META: Record<string, Meta> = {
   [SETTINGS.llmEnabled.key]: {
     kind: 'boolean',
-    label: 'Klasifikasi dengan Gemini (AI Google)',
-    help: 'Bila aturan sederhana tidak yakin, balasan kandidat dibaca AI Gemini untuk menebak maksudnya.',
+    label: 'AI Gemini (asisten & klasifikasi)',
+    help: 'Asisten memakai Gemini untuk memahami chat dan menyusun balasan dari FAQ & jadwal. Saat OFF, asisten hanya menjawab lewat kata kunci FAQ dan meneruskan sisanya ke recruiter.',
     confirmEnable:
-      'Isi pesan balasan kandidat akan dikirim ke Google (Gemini) untuk dianalisis. Nama dan nomor kandidat tidak dikirim. Pastikan hal ini sudah disetujui sesuai kebijakan privasi perusahaan.',
+      'Isi chat dan nama kandidat, FAQ, serta data jadwal akan dikirim ke Google (Gemini) untuk menyusun balasan. Nomor telepon tidak dikirim. Pastikan hal ini sesuai kebijakan privasi perusahaan.',
   },
   [SETTINGS.mlEnabled.key]: {
     kind: 'boolean',
     label: 'Klasifikasi dengan model lokal (ML)',
     help: 'Memakai model yang berjalan di server sendiri (tanpa mengirim data ke luar).',
-  },
-  [SETTINGS.autoReplyEnabled.key]: {
-    kind: 'boolean',
-    label: 'Balasan otomatis',
-    help: 'Bot otomatis menjawab pertanyaan umum (lokasi, jam) dan mengirim konfirmasi.',
   },
   [SETTINGS.minConfidence.key]: {
     kind: 'number',

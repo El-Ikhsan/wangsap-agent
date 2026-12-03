@@ -36,3 +36,14 @@ export interface SessionRecord {
   expiresAt: Date;
   lastSeenAt: Date;
 }
+
+/** Satu pengguna Admin UI untuk halaman Pengguna (tanpa hash password). */
+export interface UserRow {
+  id: Uuid;
+  name: string;
+  email: string;
+  role: Role;
+  /** false = belum bisa login (password belum diset). */
+  hasPassword: boolean;
+  createdAt: Date;
+}

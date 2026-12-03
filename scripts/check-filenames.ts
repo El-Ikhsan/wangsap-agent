@@ -14,7 +14,7 @@ const ROOT = join(import.meta.dirname, '..');
 /** Akhiran yang sah per paket ('apps' = semua app). */
 const SUFFIXES: Record<string, readonly string[]> = {
   core: ['types', 'port', 'rules', 'constants', 'templates', 'classifier'],
-  ai: ['classifier'],
+  ai: ['classifier', 'responder'],
   services: ['service'],
   db: ['schema', 'repository'],
   config: [],

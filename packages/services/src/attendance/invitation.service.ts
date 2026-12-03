@@ -1,4 +1,5 @@
 import {
+  assertCan,
   assertCanActOn,
   type ChannelStore,
   canRecordAttendance,
@@ -90,6 +91,19 @@ export function createInvitationService(
       if (!hasScope(viewer, 'invite') && !hasScope(viewer, 'recap'))
         throw new PermissionDeniedError('invite');
       return deps.slots.listPositions();
+    },
+
+    /** Tambah posisi / ubah judulnya (settings:manage). Kode dipakai di slot & rekap, jadi tetap. */
+    async upsertPosition(viewer: Viewer, p: { code: string; title: string }) {
+      assertCan(viewer, 'settings:manage');
+      const code = p.code.trim().toUpperCase();
+      const title = p.title.trim();
+      if (!/^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(code))
+        throw new ValidationError('kode posisi 1–20 karakter: huruf, angka, - atau _');
+      if (!title) throw new ValidationError('judul posisi wajib diisi');
+      await deps.slots.upsertPosition({ code, title });
+      await ctx.audit(viewer, 'position:upsert', { code });
+      return { code, title };
     },
 
     async invite(
