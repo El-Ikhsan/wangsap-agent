@@ -25,6 +25,15 @@ export class InboundHandler {
     return {
       onInbound: (e) => this.onInbound(e),
       onAck: (e) => this.repos.messages.updateDelivery(e),
+      onContacts: (items) =>
+        this.repos.messages.updateSavedContacts(
+          items.map((c) => ({
+            phoneE164: c.jids.map(phoneFromJid).find((p) => p !== null) ?? null,
+            lid: c.jids.find((j) => j.endsWith('@lid')) ?? null,
+            savedName: c.savedName,
+            username: c.username,
+          })),
+        ),
       onConnection: async (waAccountId, s) => {
         if (s.state === 'qr') {
           // QR ditampilkan di Admin UI (Nomor WhatsApp → Hubungkan), bukan di terminal.

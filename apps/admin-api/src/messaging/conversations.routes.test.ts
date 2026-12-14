@@ -28,7 +28,12 @@ describe('/api/conversations', () => {
       [[IDS.convB, true]],
     );
     res = await app.request('/api/conversations/summary', get(adm.cookie));
-    assert.deepEqual(await res.json(), { attention: 1, no_response: 1 });
+    assert.deepEqual(await res.json(), {
+      attention: 1,
+      no_response: 1,
+      unseen: 1,
+      ai_off: 0,
+    });
 
     const sup = await login('sup@x.test');
     assert.equal((await app.request('/api/conversations', get(sup.cookie))).status, 403);
@@ -58,6 +63,47 @@ describe('/api/conversations', () => {
       from: 'recruiter',
       status: 'pending',
     });
+  });
+
+  it('label review + notif belum dilihat hilang setelah chat dibuka', async () => {
+    const { app, login } = await buildTestApp();
+    const rec = await login('a@x.test');
+    const res = await app.request('/api/conversations', get(rec.cookie));
+    const [item] = ((await res.json()) as { items: (Item & { review: string; unseen: boolean })[] })
+      .items;
+    assert.equal(item?.review, 'unanswered');
+    assert.equal(item?.unseen, true);
+    const seen = await app.request(
+      `/api/conversations/${IDS.convA}/seen`,
+      send('POST', rec.cookie, {}),
+    );
+    assert.equal(seen.status, 200);
+    const s = await app.request('/api/conversations/summary', get(rec.cookie));
+    assert.equal(((await s.json()) as { unseen: number }).unseen, 0);
+  });
+
+  it('AI nonaktif sesudah balas dari browser; tombol aktifkan lagi', async () => {
+    const { app, login } = await buildTestApp();
+    const rec = await login('a@x.test');
+    const client_id = '00000000-0000-4000-8000-00000000c1d1';
+    await app.request(
+      `/api/conversations/${IDS.convA}/reply`,
+      send('POST', rec.cookie, { text: 'Halo', client_id }),
+    );
+    const paused = (await (
+      await app.request(`/api/conversations?filter=ai_off`, get(rec.cookie))
+    ).json()) as { items: { conversation_id: string; ai_paused: boolean }[] };
+    assert.deepEqual(
+      paused.items.map((i) => [i.conversation_id, i.ai_paused]),
+      [[IDS.convA, true]],
+    );
+    const on = await app.request(
+      `/api/conversations/${IDS.convA}/agent`,
+      send('POST', rec.cookie, { enabled: true }),
+    );
+    assert.equal(on.status, 200);
+    const s = await app.request('/api/conversations/summary', get(rec.cookie));
+    assert.equal(((await s.json()) as { ai_off: number }).ai_off, 0);
   });
 
   it('tandai selesai', async () => {

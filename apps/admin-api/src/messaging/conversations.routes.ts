@@ -1,5 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import { type ChatMessage, INBOX_FILTERS, MESSAGE_TYPES } from '@recap/core';
+import { type ChatMessage, INBOX_FILTERS, MESSAGE_TYPES, REVIEW_KINDS } from '@recap/core';
 import type { InboxItem } from '@recap/services';
 import type { AppDeps } from '../http/context.types';
 import {
@@ -20,8 +20,15 @@ const InboxItemSchema = z
     conversation_id: z.string(),
     bot_id: z.string(),
     bot_name: z.string(),
-    contact_name: z.string().nullable(),
-    phone_masked: z.string().openapi({ example: '+62857****0001' }),
+    contact_name: z
+      .string()
+      .nullable()
+      .openapi({ description: 'Nama tersimpan (recruiter / HP bot), bukan nama profil WhatsApp' }),
+    contact_username: z.string().nullable().openapi({ description: 'Username WhatsApp tanpa @' }),
+    phone: z
+      .string()
+      .nullable()
+      .openapi({ example: '+6285700000001', description: 'null = hanya LID yang diketahui' }),
     last_message: z
       .object({
         text: z.string().nullable(),
@@ -33,8 +40,23 @@ const InboxItemSchema = z
     last_inbound_at: z.string().nullable(),
     last_outbound_at: z.string().nullable(),
     unread: z.number().int(),
-    escalation: z.object({ since: z.string(), reason: z.string().nullable() }).nullable(),
+    escalation: z
+      .object({ since: z.string(), reason: z.string().nullable(), off_hours: z.boolean() })
+      .nullable(),
     needs_review: z.boolean(),
+    review: z.enum(REVIEW_KINDS).nullable().openapi({
+      description:
+        'Jenis review: unanswered (jam kerja, belum dibalas), off_hours (di luar jam kerja), rsvp',
+    }),
+    unseen: z.boolean().openapi({ description: 'Review belum dilihat di Admin UI' }),
+    seen_at: z.string().nullable(),
+    ai_paused: z.boolean().openapi({
+      description: 'AI nonaktif di chat ini (recruiter membalas manual / dimatikan)',
+    }),
+    ai_resumes_at: z
+      .string()
+      .nullable()
+      .openapi({ description: 'AI aktif lagi otomatis pada waktu ini; null = hanya manual' }),
     no_response: z.boolean().openapi({ description: 'Pesan kita belum dibalas ≥ 24 jam' }),
   })
   .openapi('InboxItem');
@@ -65,13 +87,25 @@ const itemToApi = (r: InboxItem): z.infer<typeof InboxItemSchema> => ({
   bot_id: r.botId,
   bot_name: r.botName,
   contact_name: r.contactName,
-  phone_masked: r.phoneMasked,
+  contact_username: r.username,
+  phone: r.phone,
   last_message: r.lastMessage ? { ...r.lastMessage, at: iso(r.lastMessage.at) } : null,
   last_inbound_at: r.lastInboundAt ? iso(r.lastInboundAt) : null,
   last_outbound_at: r.lastOutboundAt ? iso(r.lastOutboundAt) : null,
   unread: r.unread,
-  escalation: r.escalation ? { since: iso(r.escalation.since), reason: r.escalation.reason } : null,
+  escalation: r.escalation
+    ? {
+        since: iso(r.escalation.since),
+        reason: r.escalation.reason,
+        off_hours: r.escalation.offHours,
+      }
+    : null,
   needs_review: r.needsReview,
+  review: r.review,
+  unseen: r.unseen,
+  seen_at: r.seenAt ? iso(r.seenAt) : null,
+  ai_paused: r.agentPaused,
+  ai_resumes_at: r.aiResumesAt ? iso(r.aiResumesAt) : null,
   no_response: r.noResponse,
 });
 
@@ -120,7 +154,12 @@ export const conversationRoutes = (deps: AppDeps) => {
         responses: {
           200: json(
             z
-              .object({ attention: z.number().int(), no_response: z.number().int() })
+              .object({
+                attention: z.number().int(),
+                no_response: z.number().int(),
+                unseen: z.number().int(),
+                ai_off: z.number().int(),
+              })
               .openapi('InboxSummary'),
             'Ringkasan',
           ),
@@ -129,7 +168,10 @@ export const conversationRoutes = (deps: AppDeps) => {
       }),
       async (c) => {
         const s = await svc.summary(c.get('session').viewer);
-        return c.json({ attention: s.attention, no_response: s.noResponse }, 200);
+        return c.json(
+          { attention: s.attention, no_response: s.noResponse, unseen: s.unseen, ai_off: s.aiOff },
+          200,
+        );
       },
     )
     .openapi(
@@ -200,6 +242,51 @@ export const conversationRoutes = (deps: AppDeps) => {
           body.text,
           body.client_id,
         );
+        return c.json({ ok: true as const }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...base,
+        method: 'post',
+        path: '/{id}/agent',
+        summary: 'Aktifkan lagi / matikan balasan AI untuk chat ini',
+        request: {
+          params: IdParam,
+          body: jsonBody(
+            z
+              .object({
+                enabled: z.boolean(),
+                /** Saat mengaktifkan: AI langsung membalas pesan kandidat yang belum dibalas. */
+                reply_now: z.boolean().optional(),
+              })
+              .openapi('AgentToggleBody'),
+          ),
+        },
+        responses: { 200: json(OkSchema, 'Tersimpan'), ...err },
+      }),
+      async (c) => {
+        const body = c.req.valid('json');
+        await svc.setAgent(
+          c.get('session').viewer,
+          c.req.valid('param').id,
+          body.enabled,
+          body.reply_now ?? false,
+        );
+        return c.json({ ok: true as const }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        ...base,
+        method: 'post',
+        path: '/{id}/seen',
+        summary: 'Tandai chat sudah dilihat di Admin UI (notif hilang)',
+        request: { params: IdParam },
+        responses: { 200: json(OkSchema, 'Dilihat'), ...err },
+      }),
+      async (c) => {
+        await svc.markSeen(c.get('session').viewer, c.req.valid('param').id);
         return c.json({ ok: true as const }, 200);
       },
     )

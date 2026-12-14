@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { compareInbox, isNoResponse, matchesInboxFilter } from './inbox.rules';
+import {
+  agentPauseState,
+  compareInbox,
+  isNoResponse,
+  isUnseenReview,
+  matchesInboxFilter,
+  reviewKind,
+} from './inbox.rules';
 import type { InboxRow } from './messaging.types';
 
 const NOW = new Date('2026-12-03T10:00:00Z');
@@ -12,13 +19,16 @@ const row = (o: Partial<InboxRow>): InboxRow => ({
   botName: 'Bot',
   ownerId: 'r',
   contactName: null,
-  phoneMasked: '(LID)',
+  username: null,
+  phone: null,
   lastMessage: null,
   lastInboundAt: null,
   lastOutboundAt: null,
   unread: 0,
   escalation: null,
   needsReview: false,
+  seenAt: null,
+  agentPausedSince: null,
   ...o,
 });
 
@@ -35,7 +45,10 @@ describe('isNoResponse', () => {
 });
 
 describe('filter & urutan kotak masuk', () => {
-  const esc = row({ conversationId: 'esc', escalation: { since: h(2), reason: 'gaji' } });
+  const esc = row({
+    conversationId: 'esc',
+    escalation: { since: h(2), reason: 'gaji', offHours: false },
+  });
   const rev = row({ conversationId: 'rev', needsReview: true });
   const quiet = row({
     conversationId: 'quiet',
@@ -50,11 +63,15 @@ describe('filter & urutan kotak masuk', () => {
   it('attention = eskalasi atau review; no_response terpisah', () => {
     const all = [esc, rev, quiet, fresh];
     assert.deepEqual(
-      all.filter((r) => matchesInboxFilter(r, 'attention', NOW)).map((r) => r.conversationId),
+      all
+        .filter((r) => matchesInboxFilter({ ...r, agentPaused: false }, 'attention', NOW))
+        .map((r) => r.conversationId),
       ['esc', 'rev'],
     );
     assert.deepEqual(
-      all.filter((r) => matchesInboxFilter(r, 'no_response', NOW)).map((r) => r.conversationId),
+      all
+        .filter((r) => matchesInboxFilter({ ...r, agentPaused: false }, 'no_response', NOW))
+        .map((r) => r.conversationId),
       ['quiet'],
     );
   });
@@ -64,5 +81,40 @@ describe('filter & urutan kotak masuk', () => {
       [fresh, quiet, rev, esc].sort(compareInbox).map((r) => r.conversationId),
       ['esc', 'rev', 'fresh', 'quiet'],
     );
+  });
+});
+
+describe('label & notif review', () => {
+  const esc = (offHours: boolean) => ({ since: h(2), reason: 'gaji', offHours });
+  it('jenis review: belum dibalas / di luar jam kerja / konfirmasi kehadiran', () => {
+    assert.equal(reviewKind(row({ escalation: esc(false) })), 'unanswered');
+    assert.equal(reviewKind(row({ escalation: esc(true), needsReview: true })), 'off_hours');
+    assert.equal(reviewKind(row({ needsReview: true })), 'rsvp');
+    assert.equal(reviewKind(row({})), null);
+  });
+  it('belum dilihat: belum pernah dibuka, atau ada pesan baru sesudah dibuka', () => {
+    assert.equal(isUnseenReview(row({ escalation: esc(false) })), true);
+    assert.equal(
+      isUnseenReview(row({ escalation: esc(false), seenAt: h(1), lastInboundAt: h(2) })),
+      false,
+    );
+    assert.equal(
+      isUnseenReview(row({ escalation: esc(false), seenAt: h(3), lastInboundAt: h(2) })),
+      true,
+    );
+    assert.equal(isUnseenReview(row({ seenAt: null, lastInboundAt: h(1) })), false, 'bukan review');
+  });
+});
+
+describe('filter AI nonaktif', () => {
+  it('hanya chat yang AI-nya nonaktif', () => {
+    assert.equal(matchesInboxFilter({ ...row({}), agentPaused: true }, 'ai_off', NOW), true);
+    assert.equal(matchesInboxFilter({ ...row({}), agentPaused: false }, 'ai_off', NOW), false);
+  });
+  it('aktif lagi otomatis sesudah N jam; 0 = hanya manual', () => {
+    assert.deepEqual(agentPauseState(null, 6, NOW), { paused: false, resumesAt: null });
+    assert.deepEqual(agentPauseState(h(2), 6, NOW), { paused: true, resumesAt: h(-4) });
+    assert.deepEqual(agentPauseState(h(7), 6, NOW), { paused: false, resumesAt: null });
+    assert.deepEqual(agentPauseState(h(700), 0, NOW), { paused: true, resumesAt: null });
   });
 });

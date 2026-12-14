@@ -4,6 +4,8 @@ import {
   decideRsvpTransition,
   type InvitationStore,
   intentToRsvp,
+  isAwaitingRsvp,
+  looksLikeQuestion,
   type Uuid,
 } from '@recap/core';
 
@@ -42,7 +44,7 @@ export class InboundService {
     const inv = await invitations.findActive(msg.botId, msg.contactId, clock.now());
     if (!inv) return { kind: 'no_active_invitation' };
 
-    const { decided } = await classifier.run({
+    const { decided, attempts } = await classifier.run({
       text: msg.text,
       invitation: {
         positionCode: inv.positionCode,
@@ -52,6 +54,23 @@ export class InboundService {
     });
 
     if (!decided) {
+      // Pertanyaan murni (mis. "berkasnya apa saja") bukan jawaban kehadiran: serahkan ke
+      // asisten, jangan tandai review RSVP — bila asisten tidak bisa menjawab, ia mengeskalasi
+      // sendiri (review "belum dibalas"). Ada tanda hadir/tolak/ganti jadwal yang kurang yakin
+      // (mis. "siap kak, alamatnya dimana?") → tetap review di bawah.
+      const rsvpHint = attempts.some((a) => intentToRsvp(a.intent) !== null);
+      if (!rsvpHint && looksLikeQuestion(msg.text)) {
+        return { kind: 'route_to_reply', invitationId: inv.id };
+      }
+      // Kehadiran sudah dipastikan → pesan tak terklasifikasi (sapaan, pertanyaan, "makasih")
+      // bukan soal kehadiran: biarkan asisten yang menangani, jangan tandai review RSVP.
+      if (!isAwaitingRsvp(inv.rsvpStatus)) {
+        return {
+          kind: 'unchanged',
+          invitationId: inv.id,
+          routeToReply: looksLikeQuestion(msg.text),
+        };
+      }
       await invitations.markNeedsReview(inv.id, msg.messageId, 'tidak ada klasifier yang yakin');
       return { kind: 'needs_review', invitationId: inv.id, reason: 'unclassified' };
     }

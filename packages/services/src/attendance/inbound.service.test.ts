@@ -61,6 +61,34 @@ describe('InboundService.handleInbound', () => {
     assert.equal(reviews.length, 1);
   });
 
+  it('kehadiran sudah dipastikan → sapaan/pertanyaan tak terklasifikasi bukan review', async () => {
+    const { service, reviews, msg } = setup('confirmed');
+    const hi = await service.handleInbound(msg('selamat siang pak'));
+    assert.deepEqual(hi, { kind: 'unchanged', invitationId: 'inv1', routeToReply: false });
+    const q = await service.handleInbound(msg('oke kak, berkas yang perlu dibawa apa'));
+    assert.deepEqual(q, { kind: 'unchanged', invitationId: 'inv1', routeToReply: true });
+    assert.equal(reviews.length, 0);
+  });
+
+  it('belum menjawab → pertanyaan tanpa tanda tanya ke asisten, bukan review RSVP', async () => {
+    const { service, reviews, changes, msg } = setup('invited');
+    const out = await service.handleInbound(msg('berkasnya apa saja'));
+    assert.deepEqual(out, { kind: 'route_to_reply', invitationId: 'inv1' });
+    assert.equal(reviews.length, 0);
+    assert.equal(changes.length, 0);
+    // Jawaban berikutnya tetap terdeteksi.
+    const yes = await service.handleInbound(msg('oke siap, besok hadir'));
+    assert.equal(yes.kind, 'updated');
+    assert.equal(changes[0]?.to, 'confirmed');
+  });
+
+  it('belum menjawab → pesan tak terklasifikasi tetap needs_review', async () => {
+    const { service, reviews, msg } = setup('invited');
+    const out = await service.handleInbound(msg('selamat siang pak'));
+    assert.equal(out.kind, 'needs_review');
+    assert.equal(reviews.length, 1);
+  });
+
   it('sudah menolak lalu "siap" → needs_review, tidak dibalik otomatis', async () => {
     const { service, changes, msg } = setup('declined');
     const out = await service.handleInbound(msg('siap kak'));

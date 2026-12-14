@@ -76,7 +76,35 @@ describe('PUT /api/positions', () => {
     assert.equal((await app.request('/api/positions', send('PUT', rec.cookie, body))).status, 403);
     const adm = await login('admin@x.test');
     const res = await app.request('/api/positions', send('PUT', adm.cookie, body));
-    assert.deepEqual(await res.json(), { code: 'C', title: 'Kasir' });
+    assert.deepEqual(await res.json(), {
+      code: 'C',
+      title: 'Kasir',
+      is_open: true,
+      details: {
+        placement: null,
+        salary: null,
+        requirements: null,
+        working_hours: null,
+        benefits: null,
+        job_description: null,
+        notes: null,
+      },
+    });
+    // Detail opsional: yang dikirim disimpan, yang tidak dikirim tetap, "" = dikosongkan.
+    const upd = await app.request(
+      '/api/positions',
+      send('PUT', adm.cookie, { ...body, details: { salary: 'Rp185.000/hari', placement: '' } }),
+    );
+    const saved = (await upd.json()) as { details: Record<string, string | null> };
+    assert.equal(saved.details.salary, 'Rp185.000/hari');
+    assert.equal(saved.details.placement, null);
+    const again = await app.request(
+      '/api/positions',
+      send('PUT', adm.cookie, { ...body, is_open: false }),
+    );
+    const closed = (await again.json()) as { is_open: boolean; details: Record<string, unknown> };
+    assert.equal(closed.is_open, false);
+    assert.equal(closed.details.salary, 'Rp185.000/hari');
     const list = (await (await app.request('/api/positions', get(adm.cookie))).json()) as {
       items: { code: string }[];
     };

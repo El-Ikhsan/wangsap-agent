@@ -37,6 +37,27 @@ describe('/api/assistant', () => {
     );
   });
 
+  it('saklar global (admin) ikut mematikan profil khusus bot; recruiter ditolak', async () => {
+    const { app, login } = await buildTestApp();
+    const rec = await login('a@x.test');
+    const adm = await login('admin@x.test');
+    const q = `?bot_id=${IDS.botA}`;
+    await app.request(`/api/assistant/profile${q}`, send('PUT', rec.cookie, profile));
+    let res = await app.request('/api/assistant/profile', get(adm.cookie));
+    assert.equal(((await res.json()) as { bot_overrides: number }).bot_overrides, 1);
+    assert.equal(
+      (await app.request('/api/assistant/enabled', send('PUT', rec.cookie, { enabled: false })))
+        .status,
+      403,
+    );
+    res = await app.request('/api/assistant/enabled', send('PUT', adm.cookie, { enabled: false }));
+    assert.deepEqual(await res.json(), { enabled: false, bots_updated: 1 });
+    res = await app.request(`/api/assistant/profile${q}`, get(rec.cookie));
+    const body = (await res.json()) as { profile: { enabled: boolean; sender_name: string } };
+    assert.equal(body.profile.enabled, false);
+    assert.equal(body.profile.sender_name, 'Sari');
+  });
+
   it('jam terbalik → 400', async () => {
     const { app, login } = await buildTestApp();
     const rec = await login('a@x.test');

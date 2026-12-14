@@ -63,19 +63,11 @@ describe('Pengaturan', () => {
     );
   });
 
-  it('jeda manual: 0–240 menit', async () => {
-    const { calls } = mockApi(handlers());
+  it('jeda manual tidak ada lagi (diganti AI nonaktif per chat)', async () => {
+    mockApi(handlers());
     renderApp('/settings');
-    await screen.findByText('Jeda setelah recruiter membalas manual');
-    const c = card('Jeda setelah recruiter membalas manual');
-    const input = within(c).getByLabelText('Global (semua bot)');
-    expect(input).toHaveValue(30); // nilai bawaan core
-    expect(within(c).getByText('nilai bawaan')).toBeInTheDocument();
-    await userEvent.clear(input);
-    await userEvent.type(input, '241');
-    await userEvent.click(within(c).getByRole('button', { name: 'Simpan' }));
-    expect(await within(c).findByText('Maksimal 240')).toBeInTheDocument();
-    expect(calls.some((x) => x.method === 'PUT')).toBe(false);
+    await screen.findByText('AI Gemini (asisten & klasifikasi)');
+    expect(screen.queryByText('Jeda setelah recruiter membalas manual')).not.toBeInTheDocument();
   });
 
   it('saklar Gemini meminta konfirmasi (data dikirim ke Google) sebelum disimpan', async () => {

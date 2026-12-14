@@ -57,6 +57,55 @@
       "when": 1796201838870,
       "tag": "0007_contact_push_name",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796287561603,
+      "tag": "0008_position_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796607541843,
+      "tag": "0009_review_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796611068067,
+      "tag": "0010_contact_wa_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796612464824,
+      "tag": "0011_agent_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796626690527,
+      "tag": "0012_agent_reply_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796700246291,
+      "tag": "0013_slot-maps-url",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796702557036,
+      "tag": "0014_slot-invitation-text",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,11 @@
 import type { Uuid } from '../shared';
-import type { AckEvent, ConnectionState, InboundEvent } from './channels.types';
+import type { AckEvent, ConnectionState, ContactEvent, InboundEvent } from './channels.types';
 
 export interface ChannelHandlers {
   onInbound(e: InboundEvent): Promise<void>;
   onAck(e: AckEvent): Promise<void>;
+  /** Kontak tersimpan / username dari sinkron WhatsApp. */
+  onContacts(items: ContactEvent[]): Promise<void>;
   onConnection(waAccountId: Uuid, s: ConnectionState): Promise<void>;
 }
 

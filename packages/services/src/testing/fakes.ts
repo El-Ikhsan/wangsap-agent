@@ -1,6 +1,7 @@
 import {
   type BotOverviewRow,
   type Clock,
+  EMPTY_POSITION_DETAILS,
   type FaqEntry,
   type InboxRow,
   type OutboxEntry,
@@ -20,6 +21,14 @@ import type { ServiceSource } from '../shared';
 /**
  * Port palsu untuk tes (HANYA dipakai *.test.ts / helper tes app, lewat `@recap/services/testing`).
  */
+
+/** Posisi palsu tanpa detail lowongan. */
+export const fakePosition = (code: string, title: string, isOpen = true): Position => ({
+  code,
+  title,
+  isOpen,
+  details: { ...EMPTY_POSITION_DETAILS },
+});
 
 export const VIEWERS = {
   recruiterA: { recruiterId: 'rA', role: 'recruiter' },
@@ -172,10 +181,15 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         applyRsvpChange: async (c) => {
           writes.push(`rsvp:${c.invitationId}:${c.from}->${c.to}`);
         },
+        clearNeedsReview: async (id, recruiterId) => {
+          writes.push(`keep:${id}:${recruiterId}`);
+          return true;
+        },
         invite: async (o) => {
           writes.push(`invite:${o.botId}`);
           return { invitationId: 'inv-new' };
         },
+        invitedPhones: async () => [],
         listBySlot: async (_slotId, ownerId) => {
           scopes.invite?.push(ownerId);
           return [];
@@ -187,11 +201,14 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           return { id: 'slot-1' };
         },
         listSlots: async () => [
-          { id: 'slot-1', positionCode: 'A', startsAt: PAST, location: null },
+          { id: 'slot-1', positionCode: 'A', startsAt: PAST, location: null, invitationText: null },
         ],
         getSlot: async (id) =>
-          id === 'slot-1' ? { id, positionCode: 'A', startsAt: PAST, location: null } : null,
-        listPositions: async () => [{ code: 'A', title: 'Admin' }],
+          id === 'slot-1'
+            ? { id, positionCode: 'A', startsAt: PAST, location: null, invitationText: null }
+            : null,
+        latestInvitationText: async () => null,
+        listPositions: async () => [fakePosition('A', 'Admin')],
         upsertPosition: async (p) => {
           writes.push(`position:${p.code}`);
         },
@@ -250,6 +267,9 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         resolve: async (id) => {
           writes.push(`resolve:${id}`);
         },
+        markSeen: async () => {},
+        setAgentPaused: async () => {},
+        requestAgentReply: async () => {},
       },
       outbox: {
         enqueue: async (e) => {
@@ -315,10 +335,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
   const byEmail = (e: string) => users.find((u) => u.email === e);
   const settingRows: SettingRow[] = [];
   const faqs: FaqEntry[] = [];
-  const positions: Position[] = [
-    { code: 'A', title: 'Admin Gudang' },
-    { code: 'B', title: 'Kurir' },
-  ];
+  const positions: Position[] = [fakePosition('A', 'Admin Gudang'), fakePosition('B', 'Kurir')];
   const botOwner = new Map<string, string>([
     [IDS.botA, IDS.recA],
     [IDS.botB, IDS.recB],
@@ -329,6 +346,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     positionCode: 'A',
     startsAt: new Date('2026-11-30T02:00:00Z'),
     location: 'Kantor Pusat',
+    invitationText: null,
   };
   const slotInvitations: SlotInvitationRow[] = [
     {
@@ -392,6 +410,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     recapOwners: [] as (string | null)[],
     errors: [] as unknown[],
     outbox: [] as OutboxEntry[],
+    replyRequests: [] as string[],
   };
 
   const inboxRows: InboxRow[] = [
@@ -401,7 +420,8 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       botName: 'Bot A',
       ownerId: IDS.recA,
       contactName: 'Rina',
-      phoneMasked: '+62857****0001',
+      username: null,
+      phone: '+6285700000001',
       lastMessage: {
         text: 'gajinya berapa kak?',
         type: 'text',
@@ -411,8 +431,14 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       lastInboundAt: new Date('2026-12-01T02:50:00Z'),
       lastOutboundAt: new Date('2026-12-01T02:40:00Z'),
       unread: 1,
-      escalation: { since: new Date('2026-12-01T02:51:00Z'), reason: 'tanya gaji' },
-      needsReview: false,
+      escalation: {
+        since: new Date('2026-12-01T02:51:00Z'),
+        reason: 'tanya gaji',
+        offHours: false,
+      },
+      needsReview: true,
+      seenAt: null,
+      agentPausedSince: null,
     },
     {
       conversationId: IDS.convB,
@@ -420,7 +446,8 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       botName: 'Bot B',
       ownerId: IDS.recB,
       contactName: 'Budi',
-      phoneMasked: '+62812****0002',
+      username: null,
+      phone: '+6281200000002',
       lastMessage: {
         text: 'Halo Budi, Anda diundang interview…',
         type: 'text',
@@ -432,6 +459,8 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       unread: 0,
       escalation: null,
       needsReview: false,
+      seenAt: null,
+      agentPausedSince: null,
     },
   ];
 
@@ -551,9 +580,17 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
             : null,
         recordAttendance: async () => {},
         applyRsvpChange: async () => {},
+        clearNeedsReview: async (id) => {
+          // Undangan invA milik percakapan convA (lihat inbox.detail).
+          const row = inboxRows.find((r) => r.conversationId === IDS.convA);
+          if (id !== IDS.invA || !row?.needsReview) return false;
+          row.needsReview = false;
+          return true;
+        },
         findActive: async () => null,
         markNeedsReview: async () => {},
         invite: async () => ({ invitationId: 'inv-new' }),
+        invitedPhones: async () => [],
         listBySlot: async (slotId, ownerId) =>
           slotId === IDS.slot
             ? slotInvitations.filter((i) => !ownerId || botOwner.get(i.botId) === ownerId)
@@ -564,6 +601,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         listSlots: async (r) =>
           r.positionCode && r.positionCode !== slot.positionCode ? [] : [slot],
         getSlot: async (id) => (id === IDS.slot ? slot : null),
+        latestInvitationText: async () => null,
         listPositions: async () => [...positions],
         upsertPosition: async (p) => {
           const i = positions.findIndex((x) => x.code === p.code);
@@ -645,11 +683,35 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
                 status: 'pending',
               })),
           ];
-          return { row: { ...row }, messages: msgs, invitations: [] };
+          const invitations = row.needsReview
+            ? [
+                {
+                  invitationId: IDS.invA,
+                  positionCode: 'A',
+                  positionTitle: null,
+                  startsAt: new Date('2026-12-02T02:00:00Z'),
+                  location: null,
+                  rsvpStatus: 'confirmed',
+                  needsReview: true,
+                },
+              ]
+            : [];
+          return { row: { ...row }, messages: msgs, invitations };
         },
         resolve: async (id) => {
           const row = inboxRows.find((r) => r.conversationId === id);
           if (row) row.escalation = null;
+        },
+        setAgentPaused: async (id, paused) => {
+          const row = inboxRows.find((r) => r.conversationId === id);
+          if (row) row.agentPausedSince = paused ? clock.now() : null;
+        },
+        requestAgentReply: async (id) => {
+          log.replyRequests.push(id);
+        },
+        markSeen: async (id) => {
+          const row = inboxRows.find((r) => r.conversationId === id);
+          if (row) row.seenAt = clock.now();
         },
       },
       outbox: {

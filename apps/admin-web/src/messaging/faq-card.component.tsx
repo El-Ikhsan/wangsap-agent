@@ -134,6 +134,18 @@ function FaqDialog(props: {
 }
 
 /** Daftar FAQ untuk satu cakupan (bot atau global). */
+
+/** Topik lowongan yang membuat FAQ disisihkan (lihat faqPositionTopic di core). */
+const TOPIC_LABEL: Record<string, string> = {
+  position: 'posisi / lowongan',
+  placement: 'penempatan',
+  salary: 'gaji',
+  requirements: 'syarat',
+  workingHours: 'jam & hari kerja',
+  benefits: 'fasilitas',
+  jobDescription: 'tugas',
+};
+
 export function FaqCard(props: { scope: Scope }) {
   const faq = useFaqQuery(props.scope);
   const del = useDeleteFaqMutation(props.scope);
@@ -177,7 +189,24 @@ export function FaqCard(props: { scope: Scope }) {
             {faq.data.map((f) => (
               <li key={f.id} className="flex items-start gap-3 py-3">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-medium">{f.key}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {f.key}
+                    {f.position_topic && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-200 bg-amber-100 font-normal text-amber-900"
+                      >
+                        Diatur di form lowongan
+                      </Badge>
+                    )}
+                  </p>
+                  {f.position_topic && (
+                    <p className="text-xs text-amber-900">
+                      Topik "{TOPIC_LABEL[f.position_topic] ?? f.position_topic}" diambil dari tab
+                      Lowongan di Jadwal & Undangan, jadi FAQ ini tidak dipakai asisten. Isi atau
+                      ubah jawabannya di form lowongan.
+                    </p>
+                  )}
                   {f.question && <p className="text-sm text-muted-foreground">“{f.question}”</p>}
                   <p className="whitespace-pre-line text-sm">{f.body}</p>
                   {f.keywords.length > 0 && (

@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { holdingMessage } from '@recap/core';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { ConfirmDialog } from '@/components/confirm-dialog.component';
 import { FormField } from '@/components/form-field.component';
+import { TimePicker } from '@/components/time-picker.component';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +20,7 @@ import {
   type Scope,
   useResetAgentProfileMutation,
   useSaveAgentProfileMutation,
+  useSetAgentEnabledMutation,
 } from './assistant.query';
 import { type AgentProfileValues, agentProfileSchema } from './assistant.schema';
 
@@ -67,6 +70,10 @@ function HoldingPreview(props: { v: AgentProfileValues }) {
 /** Profil asisten: aktif/nonaktif, identitas, gaya bahasa, jam kerja, pesan tunggu. */
 export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse }) {
   const save = useSaveAgentProfileMutation(props.scope);
+  const toggle = useSetAgentEnabledMutation(props.scope);
+  /** Nilai saklar global yang menunggu konfirmasi (null = dialog tertutup). */
+  const [confirming, setConfirming] = useState<boolean | null>(null);
+  const isGlobal = props.scope === null;
   const reset = useResetAgentProfileMutation(props.scope ?? '');
   const form = useForm<AgentProfileValues>({
     resolver: zodResolver(agentProfileSchema),
@@ -74,9 +81,35 @@ export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse })
   });
   const errors = form.formState.errors;
 
+  // Data server baru (mis. setelah saklar disimpan) tidak menimpa isian lain yang belum disimpan.
   useEffect(() => {
-    form.reset(props.data.profile);
+    form.reset(props.data.profile, { keepDirtyValues: true });
   }, [props.data.profile, form]);
+
+  /**
+   * Saklar aktif/nonaktif langsung tersimpan (tidak menunggu "Simpan profil") dan hanya mengubah
+   * `enabled` — isian lain yang belum disimpan tidak ikut. Global: ikut mengubah profil khusus
+   * semua bot, jadi dikonfirmasi dulu.
+   */
+  const applyToggle = (enabled: boolean) => {
+    form.setValue('enabled', enabled);
+    toggle.mutate(enabled, {
+      onSuccess: (r) => {
+        setConfirming(null);
+        const what = enabled ? 'diaktifkan' : 'dinonaktifkan';
+        notifySuccess(
+          isGlobal
+            ? `Asisten ${what} untuk semua bot${r.bots_updated ? ` (${r.bots_updated} profil khusus ikut diubah)` : ''}`
+            : `Asisten ${what}`,
+        );
+      },
+      onError: (e) => {
+        form.setValue('enabled', !enabled);
+        notifyError('Gagal mengubah status asisten', e);
+      },
+    });
+  };
+  const onToggle = (enabled: boolean) => (isGlobal ? setConfirming(enabled) : applyToggle(enabled));
 
   const onSubmit = form.handleSubmit((v) =>
     save.mutate(v as AgentProfileApi, {
@@ -109,10 +142,22 @@ export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse })
               control={form.control}
               name="enabled"
               render={({ field }) => (
-                <Switch id="agent-enabled" checked={field.value} onCheckedChange={field.onChange} />
+                <Switch
+                  id="agent-enabled"
+                  checked={field.value}
+                  disabled={toggle.isPending}
+                  onCheckedChange={onToggle}
+                />
               )}
             />
-            <Label htmlFor="agent-enabled">Asisten membalas otomatis</Label>
+            <div className="grid gap-0.5">
+              <Label htmlFor="agent-enabled">Asisten membalas otomatis</Label>
+              <span className="text-xs text-muted-foreground">
+                {isGlobal
+                  ? 'Langsung tersimpan dan berlaku untuk semua bot, termasuk yang berprofil khusus.'
+                  : 'Langsung tersimpan, hanya untuk bot ini.'}
+              </span>
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Nama pengirim" error={errors.sender_name?.message} hint="mis. Sari">
@@ -125,7 +170,7 @@ export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse })
           <FormField
             label="Gaya bahasa"
             error={errors.style?.message}
-            hint="Bebas, mis. sopan, santai, panggil kandidat “Kak”."
+            hint="Bebas, mis. sopan, santai. Asisten hanya memakai panggilan (Kak, Mas/Mbak, …) bila ditulis di sini, mis. “panggil kandidat Kak”; tanpa itu tidak memakai panggilan."
           >
             <Textarea rows={2} {...form.register('style')} />
           </FormField>
@@ -163,10 +208,26 @@ export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse })
           </fieldset>
           <div className="grid grid-cols-2 gap-4">
             <FormField label="Jam mulai" error={errors.work_start?.message}>
-              <Input type="time" {...form.register('work_start')} />
+              {(ctl) => (
+                <Controller
+                  control={form.control}
+                  name="work_start"
+                  render={({ field }) => (
+                    <TimePicker {...ctl} value={field.value} onChange={field.onChange} />
+                  )}
+                />
+              )}
             </FormField>
             <FormField label="Jam selesai" error={errors.work_end?.message}>
-              <Input type="time" {...form.register('work_end')} />
+              {(ctl) => (
+                <Controller
+                  control={form.control}
+                  name="work_end"
+                  render={({ field }) => (
+                    <TimePicker {...ctl} value={field.value} onChange={field.onChange} />
+                  )}
+                />
+              )}
             </FormField>
           </div>
           <FormField
@@ -206,6 +267,31 @@ export function AgentProfileCard(props: { scope: Scope; data: ProfileResponse })
           </div>
         </form>
       </CardContent>
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title={`${confirming ? 'Aktifkan' : 'Nonaktifkan'} asisten untuk semua bot?`}
+        description={
+          <>
+            <p>
+              {confirming
+                ? 'Asisten akan membalas kandidat otomatis di semua bot.'
+                : 'Asisten berhenti membalas kandidat di semua bot; pertanyaan tetap diteruskan ke recruiter.'}
+            </p>
+            {props.data.bot_overrides > 0 && (
+              <p>
+                {props.data.bot_overrides} bot dengan profil khusus juga ikut{' '}
+                {confirming ? 'diaktifkan' : 'dinonaktifkan'}. Isian lain di profil khusus tidak
+                berubah.
+              </p>
+            )}
+          </>
+        }
+        confirmLabel={confirming ? 'Aktifkan' : 'Nonaktifkan'}
+        destructive={confirming === false}
+        pending={toggle.isPending}
+        onConfirm={() => confirming !== null && applyToggle(confirming)}
+      />
     </Card>
   );
 }

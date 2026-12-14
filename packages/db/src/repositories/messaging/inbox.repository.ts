@@ -1,15 +1,16 @@
-import {
-  type ChatMessage,
-  type ChatSender,
-  type ConversationDetail,
-  type ConversationInvitation,
-  type InboxRow,
-  type InboxStore,
-  type MessageType,
-  maskPhone,
+import type {
+  ChatMessage,
+  ChatSender,
+  ConversationDetail,
+  ConversationInvitation,
+  InboxRow,
+  InboxStore,
+  MessageType,
 } from '@recap/core';
 import { sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../../client';
+import { AGENT_PAUSED_SINCE_SQL } from './_agent-paused';
+import { escalationAnsweredSql } from './_escalation-answered';
 
 type Ts = Date | string;
 const toDate = (v: Ts) => (v instanceof Date ? v : new Date(v));
@@ -24,10 +25,14 @@ interface RawRow {
   bot_name: string;
   owner_id: string;
   contact_name: string | null;
+  contact_username: string | null;
   phone_e164: string | null;
   state: string;
   escalated_at: Ts | null;
   escalated_reason: string | null;
+  escalated_off_hours: boolean;
+  recruiter_seen_at: Ts | null;
+  agent_paused_since: Ts | null;
   human_after_escalation: boolean;
   last_body: string | null;
   last_type: MessageType | null;
@@ -45,11 +50,13 @@ interface RawRow {
  */
 const ROW_SQL = sql`
   select cv.id as conversation_id, cv.bot_id, b.name as bot_name, b.owner_id,
-         c.name as contact_name, c.phone_e164,
-         cv.state, cv.escalated_at, cv.escalated_reason,
-         exists (select 1 from messages m
-                  where m.conversation_id = cv.id and m.sender_kind = 'human'
-                    and m.body is not null and m.ts > cv.escalated_at) as human_after_escalation,
+         c.name as contact_name, c.wa_username as contact_username, c.phone_e164,
+         cv.state, cv.escalated_at, cv.escalated_reason, cv.escalated_off_hours,
+         -- "sudah dilihat" = dibuka di Admin UI / di HP, atau recruiter sudah membalas (dari web
+         -- maupun langsung dari WhatsApp)
+         greatest(cv.recruiter_seen_at, hr.ts) as recruiter_seen_at,
+         ${AGENT_PAUSED_SINCE_SQL} as agent_paused_since,
+         ${escalationAnsweredSql('cv')} as human_after_escalation,
          lm.body as last_body, lm.type as last_type, lm.sender_kind as last_sender, lm.ts as last_ts,
          (select max(m.ts) from messages m
            where m.conversation_id = cv.id and m.direction = 'in') as last_in_ts,
@@ -57,13 +64,20 @@ const ROW_SQL = sql`
            where m.conversation_id = cv.id and m.direction = 'out' and m.body is not null) as last_out_ts,
          (select count(*) from messages m
            where m.conversation_id = cv.id and m.direction = 'in'
-             and m.delivery_status is distinct from 'read') as unread,
+             and m.delivery_status is distinct from 'read'
+             -- sudah dilihat di Admin UI = sudah dibaca (gelembung hijau hilang)
+             and (greatest(cv.recruiter_seen_at, hr.ts) is null
+                  or m.ts > greatest(cv.recruiter_seen_at, hr.ts))) as unread,
          exists (select 1 from invitations i
                   where i.bot_id = cv.bot_id and i.contact_id = cv.contact_id
                     and i.needs_review) as needs_review
     from conversations cv
     join bots b on b.id = cv.bot_id
     join contacts c on c.id = cv.contact_id
+    left join lateral (
+      select max(m.ts) as ts from messages m
+       where m.conversation_id = cv.id and m.sender_kind = 'human' and m.body is not null
+    ) hr on true
     left join lateral (
       select m.body, m.type, m.sender_kind, m.ts from messages m
        where m.conversation_id = cv.id
@@ -79,7 +93,8 @@ function toRow(r: RawRow): InboxRow {
     botName: r.bot_name,
     ownerId: r.owner_id,
     contactName: r.contact_name,
-    phoneMasked: r.phone_e164 ? maskPhone(r.phone_e164) : '(LID)',
+    username: r.contact_username,
+    phone: r.phone_e164,
     lastMessage:
       r.last_ts && r.last_sender
         ? {
@@ -94,13 +109,19 @@ function toRow(r: RawRow): InboxRow {
     unread: Number(r.unread),
     escalation:
       pending && r.escalated_at
-        ? { since: toDate(r.escalated_at), reason: r.escalated_reason }
+        ? {
+            since: toDate(r.escalated_at),
+            reason: r.escalated_reason,
+            offHours: r.escalated_off_hours,
+          }
         : null,
     needsReview: r.needs_review,
+    seenAt: toDateOrNull(r.recruiter_seen_at),
+    agentPausedSince: toDateOrNull(r.agent_paused_since),
   };
 }
 
-/** Kotak masuk recruiter. Nomor kandidat selalu tersamar. */
+/** Kotak masuk recruiter. Nomor kandidat ditampilkan lengkap (hanya untuk pemilik bot / admin). */
 export class InboxRepository implements InboxStore {
   constructor(private readonly db: Db) {}
 
@@ -194,5 +215,24 @@ export class InboxRepository implements InboxStore {
     await this.db.execute(sql`
       update conversations set state = 'open'
        where id = ${conversationId}::uuid and state = 'escalated'`);
+  }
+
+  async setAgentPaused(conversationId: string, paused: boolean): Promise<void> {
+    await this.db.execute(
+      paused
+        ? sql`update conversations set agent_paused_at = now() where id = ${conversationId}::uuid`
+        : sql`update conversations set agent_resumed_at = now() where id = ${conversationId}::uuid`,
+    );
+  }
+
+  async requestAgentReply(conversationId: string): Promise<void> {
+    await this.db.execute(sql`
+      update conversations set agent_reply_requested_at = now()
+       where id = ${conversationId}::uuid`);
+  }
+
+  async markSeen(conversationId: string): Promise<void> {
+    await this.db.execute(sql`
+      update conversations set recruiter_seen_at = now() where id = ${conversationId}::uuid`);
   }
 }

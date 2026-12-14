@@ -4,29 +4,35 @@ import {
   type AgentInvitationFacts,
   type AgentProfile,
   type AgentResponder,
+  agentPauseState,
   type Clock,
   type ConversationStore,
   DEFAULT_AGENT_PROFILE,
+  faqPositionTopic,
   formatJakarta,
   holdingMessage,
   humanReplyDelayMs,
+  isTextlessReply,
   isWorkingTime,
   matchTemplate,
   normalizeText,
   type OutboxStore,
+  offHoursNoticeGiven,
+  type Position,
   parseAgentProfile,
   type ReplyTemplate,
   readDelayMs,
   renderTemplate,
   SETTINGS,
   type SettingsReader,
+  type SlotStore,
   sanitizeAgentText,
   type Uuid,
 } from '@recap/core';
 import type { ServiceLogger } from '../shared';
 
-/** Jumlah pesan terakhir yang dilihat asisten. */
-const HISTORY_LIMIT = 30;
+/** Jumlah pesan terakhir yang dilihat asisten (ingatan per chat). */
+const HISTORY_LIMIT = 50;
 
 export interface AgentReplyJob {
   conversationId: Uuid;
@@ -40,7 +46,10 @@ export interface AgentReplyJob {
 export type AgentReplyOutcome =
   | { kind: 'disabled' }
   | { kind: 'superseded' }
-  | { kind: 'human_active' }
+  /** Recruiter sudah membalas sesudah pesan ini (mis. dari HP saat service mati). */
+  | { kind: 'answered' }
+  /** AI dinonaktifkan untuk chat ini (recruiter membalas manual / dimatikan dari dashboard). */
+  | { kind: 'paused' }
   | { kind: 'replied'; by: string }
   | { kind: 'escalated'; holdingSent: boolean; by: string }
   | { kind: 'none'; by: string };
@@ -48,9 +57,16 @@ export type AgentReplyOutcome =
 export interface AgentReplyDeps {
   conversations: Pick<
     ConversationStore,
-    'escalate' | 'hasRecentHumanReply' | 'templatesFor' | 'latestInboundId' | 'agentConversation'
+    | 'escalate'
+    | 'agentPausedSince'
+    | 'templatesFor'
+    | 'latestInboundId'
+    | 'recruiterRepliedAfter'
+    | 'agentConversation'
   >;
   outbox: Pick<OutboxStore, 'enqueue'>;
+  /** Data lowongan (form posisi) — sumber kebenaran untuk gaji, syarat, penempatan, dll. */
+  positions: Pick<SlotStore, 'listPositions'>;
   settings: SettingsReader;
   /** null bila API key LLM tidak dikonfigurasi. */
   responder: AgentResponder | null;
@@ -72,6 +88,24 @@ function slotVars(inv: AgentInvitationFacts | null): Record<string, string> | nu
 
 const hasPlaceholder = (s: string) => /\{\{\s*[\w.]+\s*\}\}/.test(s);
 
+/** Maks. lowongan yang dikirim ke asisten bila posisi kandidat belum diketahui. */
+const MAX_POSITIONS_IN_PROMPT = 10;
+
+/**
+ * Lowongan yang relevan: posisi undangan kandidat bila ada (walau sudah ditutup); bila belum
+ * ada undangan, lowongan yang dibuka (asisten menentukan posisi dari chat). Lowongan ditutup
+ * tetap disertakan (ditandai) agar asisten bisa menjawab "sudah tidak dibuka".
+ */
+export function lowonganFor(invitation: AgentInvitationFacts | null, all: Position[]): Position[] {
+  if (invitation) {
+    const p = all.find((x) => x.code === invitation.positionCode);
+    return p ? [p] : [];
+  }
+  return [...all]
+    .sort((a, b) => Number(b.isOpen) - Number(a.isOpen))
+    .slice(0, MAX_POSITIONS_IN_PROMPT);
+}
+
 /** FAQ bot menimpa FAQ global dengan judul sama (urutan dari repository: bot dulu). */
 function dedupeFaq(list: ReplyTemplate[]): ReplyTemplate[] {
   const seen = new Set<string>();
@@ -85,7 +119,8 @@ function dedupeFaq(list: ReplyTemplate[]): ReplyTemplate[] {
 
 /**
  * Asisten WhatsApp: membaca seluruh konteks percakapan lalu memutuskan membalas, meneruskan
- * ke recruiter (dengan pesan tunggu yang manusiawi, sekali per eskalasi), atau diam.
+ * ke recruiter (review), atau diam. Review di jam kerja tanpa balasan apa pun; di luar jam
+ * kerja kandidat diberi tahu sudah di luar jam kerja.
  * Jawaban hanya boleh bersumber dari FAQ & data jadwal. Semua pesan keluar lewat outbox.
  */
 export class AgentReplyService {
@@ -107,6 +142,11 @@ export class AgentReplyService {
 
   async handle(job: AgentReplyJob): Promise<AgentReplyOutcome> {
     const { conversations, settings, clock } = this.deps;
+    // Pesan tertunda (service mati) yang sudah dibalas recruiter dari HP/web: tidak perlu
+    // dijawab maupun ditandai review — pesan terakhir di chat adalah balasan recruiter.
+    if (await conversations.recruiterRepliedAfter(job.conversationId, job.messageId))
+      return { kind: 'answered' };
+
     const profile = await this.profileFor(job.botId);
 
     if (!profile.enabled) {
@@ -119,28 +159,42 @@ export class AgentReplyService {
     if ((await conversations.latestInboundId(job.conversationId)) !== job.messageId)
       return { kind: 'superseded' };
 
-    const holdMin = await settings.get(
-      SETTINGS.humanHoldMinutes.key,
-      SETTINGS.humanHoldMinutes.fallback,
+    // AI nonaktif di chat ini (recruiter membalas manual dari web/HP, atau "Matikan AI") sampai
+    // diaktifkan lagi / aktif otomatis sesudah N jam: diam total — tidak membalas, tidak membuka
+    // chat — supaya tidak ada jawaban ganda. Pertanyaan tetap ditandai review untuk recruiter.
+    const resumeHours = await settings.get(
+      SETTINGS.agentAutoResumeHours.key,
+      SETTINGS.agentAutoResumeHours.fallback,
       job.botId,
     );
-    // Recruiter baru membalas manual: asisten hanya boleh menjawab yang pasti dari FAQ/jadwal
-    // (lewat LLM), tanpa pesan tunggu, dan tidak membuka chat — recruiter yang menangani.
-    const recruiterActive = await conversations.hasRecentHumanReply(job.conversationId, holdMin);
+    const pause = agentPauseState(
+      await conversations.agentPausedSince(job.conversationId),
+      resumeHours,
+      clock.now(),
+    );
+    if (pause.paused) {
+      if (job.isQuestion)
+        await conversations.escalate(job.conversationId, 'AI nonaktif — kandidat menunggu balasan');
+      return { kind: 'paused' };
+    }
     const llmOn = await settings.get(
       SETTINGS.llmEnabled.key,
       SETTINGS.llmEnabled.fallback,
       job.botId,
     );
     const useLlm = llmOn && this.deps.responder !== null;
-    if (recruiterActive && !useLlm) return { kind: 'human_active' };
 
     const conv = await conversations.agentConversation(job.conversationId, HISTORY_LIMIT);
     if (!conv) return { kind: 'none', by: 'none' };
 
     const now = clock.now();
     const vars = slotVars(conv.invitation);
-    const templates = dedupeFaq(await conversations.templatesFor(job.botId));
+    const positions = lowonganFor(conv.invitation, await this.deps.positions.listPositions());
+    // Ada data lowongan → form lowongan yang berlaku untuk topik lowongan (gaji, syarat, …);
+    // FAQ bertopik sama disisihkan supaya asisten tidak melihat dua jawaban yang bisa berbeda.
+    const templates = dedupeFaq(await conversations.templatesFor(job.botId)).filter(
+      (t) => positions.length === 0 || faqPositionTopic(t) === null,
+    );
     const faq = templates
       .filter((t) => vars || !hasPlaceholder(t.body))
       .map((t) => ({
@@ -160,9 +214,9 @@ export class AgentReplyService {
         history: conv.history,
         faq,
         invitation: conv.invitation,
+        positions,
         holdingReference: holdingMessage(profile, now),
         pendingEscalation: conv.pendingEscalation,
-        recruiterActive,
       };
       try {
         decision = await this.deps.responder.respond(ctx);
@@ -175,32 +229,25 @@ export class AgentReplyService {
       }
     }
     const llmDecided = decision !== null;
-    if (recruiterActive) {
-      // LLM gagal / tidak perlu dijawab → biarkan recruiter. Perlu recruiter → catat diam-diam.
-      if (!decision || decision.action === 'none') return { kind: 'human_active' };
-      if (decision.action === 'escalate') {
-        await conversations.escalate(job.conversationId, decision.summary.slice(0, 500));
-        return { kind: 'human_active' };
-      }
-    }
     decision ??= this.ruleDecision(conv.history, templates, vars, job.isQuestion);
 
     // Seperti orang: chat "dibuka" dulu (centang biru), baru dibalas.
     const readAt = now.getTime() + readDelayMs(this.random());
-    await this.deps.outbox.enqueue({
-      conversationId: job.conversationId,
-      kind: 'read',
-      body: '',
-      idempotencyKey: `read:${job.messageId}`,
-      notBefore: new Date(readAt),
-    });
+    const openChat = () =>
+      this.deps.outbox.enqueue({
+        conversationId: job.conversationId,
+        kind: 'read',
+        body: '',
+        idempotencyKey: `read:${job.messageId}`,
+        notBefore: new Date(readAt),
+      });
     const replyAt = (text: string) =>
       new Date(Math.max(now.getTime() + humanReplyDelayMs(text, this.random()), readAt + 5_000));
 
     if (decision.action === 'reply') {
-      const text = sanitizeAgentText(decision.text);
-      if (!text) decision = { action: 'escalate', summary: 'balasan asisten tidak layak kirim' };
-      else {
+      const text = sanitizeAgentText(decision.text, profile.style);
+      if (text) {
+        await openChat();
         await this.deps.outbox.enqueue({
           conversationId: job.conversationId,
           kind: 'agent',
@@ -211,19 +258,39 @@ export class AgentReplyService {
         this.deps.log.info({ conversationId: job.conversationId, by }, 'asisten membalas');
         return { kind: 'replied', by };
       }
+      // Isinya hanya emoji/stiker → anggap tidak perlu dibalas (asisten tidak membalas pakai stiker).
+      if (isTextlessReply(decision.text)) decision = { action: 'none' };
+      else decision = { action: 'escalate', summary: 'balasan asisten tidak layak kirim' };
     }
 
     if (decision.action === 'escalate') {
+      // Jam kerja: asisten DIAM — tidak ada "dicek dulu", chat tidak dibuka (tetap belum dibaca
+      // di HP recruiter); cukup ditandai review "belum dibalas" untuk recruiter.
+      // Di luar jam kerja: kandidat diberi tahu sudah di luar jam kerja + tetap ditandai review.
+      const offHours = !isWorkingTime(profile, now);
       const { alreadyPending } = await conversations.escalate(
         job.conversationId,
         decision.summary.slice(0, 500),
+        { offHours },
       );
-      // LLM tahu eskalasi masih menunggu → kalimat menenangkan boleh dikirim lagi (bervariasi),
-      // supaya kandidat yang bertanya ulang tidak didiamkan. Tanpa LLM: teks profil sekali saja.
-      const llmText =
-        llmDecided && decision.holdingText ? sanitizeAgentText(decision.holdingText) : null;
-      const text = llmText ?? (alreadyPending ? null : holdingMessage(profile, now));
+      let text: string | null = null;
+      if (offHours) {
+        // LLM tahu eskalasi masih menunggu → kalimat bervariasi boleh dikirim lagi, supaya
+        // kandidat yang bertanya ulang tidak didiamkan. Tanpa LLM: teks profil sekali saja.
+        const llmText =
+          llmDecided && decision.holdingText
+            ? sanitizeAgentText(decision.holdingText, profile.style)
+            : null;
+        // Pemberitahuan "di luar jam kerja" sudah dikirim malam ini (bersama pertanyaan lanjutan)
+        // → jangan dikirim lagi; kandidat yang menagih (alreadyPending) tetap boleh ditenangkan.
+        text = alreadyPending
+          ? llmText
+          : offHoursNoticeGiven(profile, conv.history, now)
+            ? null
+            : (llmText ?? holdingMessage(profile, now));
+      }
       if (text) {
+        await openChat();
         await this.deps.outbox.enqueue({
           conversationId: job.conversationId,
           kind: 'agent',
@@ -234,12 +301,20 @@ export class AgentReplyService {
         });
       }
       this.deps.log.info(
-        { conversationId: job.conversationId, by, holdingSent: text !== null, alreadyPending },
-        'asisten meneruskan ke recruiter',
+        {
+          conversationId: job.conversationId,
+          by,
+          offHours,
+          holdingSent: text !== null,
+          alreadyPending,
+        },
+        'asisten meneruskan ke recruiter (review)',
       );
       return { kind: 'escalated', holdingSent: text !== null, by };
     }
 
+    // Tidak perlu dibalas (ok, terima kasih, stiker): chat tetap dibuka seperti orang.
+    await openChat();
     return { kind: 'none', by };
   }
 

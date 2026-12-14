@@ -45,5 +45,7 @@ export default defineConfig({
     setupFiles: ['./src/testing/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // Tes halaman (klik popup, banyak render) bisa >5 dtk saat CPU sibuk (mis. dev server jalan).
+    testTimeout: 15_000,
   },
 });

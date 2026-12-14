@@ -1,7 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InferRequestType, InferResponseType } from 'hono/client';
 import { api, unwrap } from '@/lib/api';
 
-/** Daftar posisi (dropdown filter & form slot). Jarang berubah. */
+export type PositionItem = InferResponseType<typeof api.api.positions.$get, 200>['items'][number];
+export type SavePosition = InferRequestType<typeof api.api.positions.$put>['json'];
+
+/** URL halaman lowongan. */
+export const positionPath = (code: string) => `/positions/${encodeURIComponent(code)}`;
+
+/** Judul lowongan dari kodenya (kode hanya dipakai di dalam sistem, tidak ditampilkan). */
+export function usePositionTitle() {
+  const { data } = usePositionsQuery();
+  return (code: string) => data?.find((p) => p.code === code)?.title ?? code;
+}
+
+/** Daftar posisi = lowongan (dropdown filter, form slot, kartu lowongan). Jarang berubah. */
 export const usePositionsQuery = () =>
   useQuery({
     queryKey: ['positions'],
@@ -12,7 +25,7 @@ export const usePositionsQuery = () =>
 export function useSavePositionMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: { code: string; title: string }) => unwrap(api.api.positions.$put({ json: p })),
+    mutationFn: (p: SavePosition) => unwrap(api.api.positions.$put({ json: p })),
     onSettled: () => qc.invalidateQueries({ queryKey: ['positions'] }),
   });
 }

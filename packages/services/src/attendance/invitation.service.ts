@@ -3,19 +3,58 @@ import {
   assertCanActOn,
   type ChannelStore,
   canRecordAttendance,
+  DEFAULT_INVITATION_TEMPLATE,
   decideRsvpTransition,
+  EMPTY_POSITION_DETAILS,
   hasScope,
   type InvitationStore,
   invitationMessage,
+  isValidPositionCode,
   maskPhone,
+  normalizePhone,
   ownerScope,
   PermissionDeniedError,
+  POSITION_DETAIL_FIELDS,
+  POSITION_DETAIL_LABEL,
+  type Position,
+  type PositionDetailField,
+  type PositionDetails,
+  positionCodeFromTitle,
   RSVP_STATUSES,
   type RsvpStatus,
   type SlotStore,
+  unfilledInvitationParts,
   type Viewer,
 } from '@recap/core';
 import { NotFoundError, phoneOrThrow, type ServiceContext, ValidationError } from '../shared';
+
+/** Maks. nomor dalam satu kali "Undang" (antrean outbox tetap dikirim bertahap oleh gateway). */
+const MAX_BATCH = 100;
+
+/** Hasil per nomor pada undangan massal. */
+export interface InviteResult {
+  /** E.164 bila valid; teks asli bila tidak. */
+  phone: string;
+  status: 'invited' | 'already_invited' | 'invalid' | 'failed';
+}
+
+/** Batas panjang teks undangan slot (sama dengan template di Pengaturan). */
+const MAX_INVITATION_TEXT = 4000;
+
+/** Teks undangan slot: opsional (null = template Pengaturan); penanda [..] wajib diganti. */
+function invitationTextOrThrow(raw: string | undefined): string | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  if (v.length > MAX_INVITATION_TEXT)
+    throw new ValidationError(`pesan undangan maks. ${MAX_INVITATION_TEXT} karakter`);
+  const unfilled = unfilledInvitationParts(v);
+  if (unfilled.length > 0)
+    throw new ValidationError(`lengkapi pesan undangan: ganti ${unfilled.join(' dan ')}`);
+  return v;
+}
+
+/** Batas panjang satu kolom detail lowongan. */
+const MAX_POSITION_DETAIL = 1000;
 
 /**
  * Slot, undangan, kehadiran, override RSVP (CLI & Admin API).
@@ -37,8 +76,55 @@ export function createInvitationService(
     return ownerId;
   };
 
+  /** Bot ada & viewer boleh mengundang lewat bot itu (own: hanya bot sendiri). */
+  const assertInviteBot = async (viewer: Viewer, botId: string) => {
+    const ownerId = await deps.channels.ownerOf(botId);
+    if (!ownerId) throw new NotFoundError(`bot ${botId} tidak ditemukan`);
+    assertCanActOn(viewer, 'invite', ownerId);
+  };
+
+  const invite = async (
+    viewer: Viewer,
+    o: { botId: string; slotId: string; phone: string; name?: string },
+  ) => {
+    await assertInviteBot(viewer, o.botId);
+    const phoneE164 = phoneOrThrow(o.phone);
+    // Slot lama tanpa teks → pesan slot terakhir; penanda [..] tidak boleh sampai ke kandidat.
+    const fallback = (await deps.slots.latestInvitationText()) ?? DEFAULT_INVITATION_TEMPLATE;
+    const res = await deps.invitations.invite({
+      botId: o.botId,
+      slotId: o.slotId,
+      phoneE164,
+      ...(o.name ? { name: o.name } : {}),
+      renderMessage: (slot) => {
+        const text = invitationMessage({
+          ...slot,
+          name: o.name,
+          template: slot.invitationText ?? fallback,
+        });
+        const unfilled = unfilledInvitationParts(text);
+        if (unfilled.length > 0)
+          throw new ValidationError(
+            `pesan undangan slot ini belum lengkap (${unfilled.join(', ')}) — buat slot baru`,
+          );
+        return text;
+      },
+    });
+    // Nomor kandidat hanya dalam bentuk tersamar di audit.
+    await ctx.audit(viewer, 'invite', {
+      invitationId: res.invitationId,
+      botId: o.botId,
+      slotId: o.slotId,
+      phone: maskPhone(phoneE164),
+    });
+    return res;
+  };
+
   return {
-    async createSlot(viewer: Viewer, o: { position: string; at: string; location?: string }) {
+    async createSlot(
+      viewer: Viewer,
+      o: { position: string; at: string; location?: string; invitationText?: string },
+    ) {
       // Slot belum terikat bot: cukup punya hak undang (own/all).
       if (!hasScope(viewer, 'invite')) throw new PermissionDeniedError('invite');
       const startsAt = new Date(o.at);
@@ -48,6 +134,7 @@ export function createInvitationService(
         positionCode: o.position,
         startsAt,
         location: o.location ?? null,
+        invitationText: invitationTextOrThrow(o.invitationText),
         createdBy: viewer.recruiterId,
       });
       await ctx.audit(viewer, 'slot:create', { slotId: slot.id, position: o.position, at: o.at });
@@ -86,6 +173,15 @@ export function createInvitationService(
       return { slot, invitations: await deps.invitations.listBySlot(slotId, ownerId) };
     },
 
+    /**
+     * Isi awal kolom "Pesan undangan" saat membuat slot: pesan slot terakhir (alamat & link
+     * biasanya sama), atau template bawaan bila belum pernah ada.
+     */
+    async invitationTemplate(viewer: Viewer): Promise<string> {
+      if (!hasScope(viewer, 'invite')) throw new PermissionDeniedError('invite');
+      return (await deps.slots.latestInvitationText()) ?? DEFAULT_INVITATION_TEMPLATE;
+    },
+
     /** Daftar posisi (dropdown) — untuk siapa pun yang bisa melihat rekap atau mengundang. */
     async listPositions(viewer: Viewer) {
       if (!hasScope(viewer, 'invite') && !hasScope(viewer, 'recap'))
@@ -93,42 +189,94 @@ export function createInvitationService(
       return deps.slots.listPositions();
     },
 
-    /** Tambah posisi / ubah judulnya (settings:manage). Kode dipakai di slot & rekap, jadi tetap. */
-    async upsertPosition(viewer: Viewer, p: { code: string; title: string }) {
+    /**
+     * Tambah/ubah posisi = lowongan (settings:manage). Kode dipakai di slot & rekap, jadi tetap.
+     * Tanpa `code` = lowongan baru dengan kode otomatis dari judul (pengguna cukup mengisi judul).
+     * Detail semuanya opsional; field yang tidak dikirim tidak diubah, string kosong = dikosongkan.
+     */
+    async upsertPosition(
+      viewer: Viewer,
+      p: {
+        code?: string;
+        title: string;
+        isOpen?: boolean;
+        details?: Partial<Record<PositionDetailField, string | null>>;
+      },
+    ): Promise<Position> {
       assertCan(viewer, 'settings:manage');
-      const code = p.code.trim().toUpperCase();
       const title = p.title.trim();
-      if (!/^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(code))
+      if (!title || title.length > 120) throw new ValidationError('judul posisi wajib (maks. 120)');
+      const all = await deps.slots.listPositions();
+      const code =
+        p.code === undefined
+          ? positionCodeFromTitle(
+              title,
+              all.map((x) => x.code),
+            )
+          : p.code.trim().toUpperCase();
+      if (!isValidPositionCode(code))
         throw new ValidationError('kode posisi 1–20 karakter: huruf, angka, - atau _');
-      if (!title) throw new ValidationError('judul posisi wajib diisi');
-      await deps.slots.upsertPosition({ code, title });
-      await ctx.audit(viewer, 'position:upsert', { code });
-      return { code, title };
+      const existing = all.find((x) => x.code === code);
+      const details: PositionDetails = { ...(existing?.details ?? EMPTY_POSITION_DETAILS) };
+      for (const f of POSITION_DETAIL_FIELDS) {
+        const v = p.details?.[f];
+        if (v === undefined) continue;
+        const t = v?.trim() || null;
+        if (t && t.length > MAX_POSITION_DETAIL)
+          throw new ValidationError(
+            `${POSITION_DETAIL_LABEL[f]} maks. ${MAX_POSITION_DETAIL} karakter`,
+          );
+        details[f] = t;
+      }
+      const position: Position = {
+        code,
+        title,
+        isOpen: p.isOpen ?? existing?.isOpen ?? true,
+        details,
+      };
+      await deps.slots.upsertPosition(position);
+      await ctx.audit(viewer, 'position:upsert', { code, isOpen: position.isOpen });
+      return position;
     },
 
-    async invite(
+    invite,
+
+    /**
+     * Undang banyak nomor sekaligus ke satu slot. Tiap nomor diproses sendiri (satu gagal tidak
+     * membatalkan yang lain): nomor tidak valid & yang sudah diundang di slot ini dilewati.
+     * Izin bot dicek sekali di depan — tanpa izin, tidak ada yang dikirim.
+     */
+    async inviteMany(
       viewer: Viewer,
-      o: { botId: string; slotId: string; phone: string; name?: string },
-    ) {
-      const ownerId = await deps.channels.ownerOf(o.botId);
-      if (!ownerId) throw new NotFoundError(`bot ${o.botId} tidak ditemukan`);
-      assertCanActOn(viewer, 'invite', ownerId);
-      const phoneE164 = phoneOrThrow(o.phone);
-      const res = await deps.invitations.invite({
-        botId: o.botId,
-        slotId: o.slotId,
-        phoneE164,
-        ...(o.name ? { name: o.name } : {}),
-        renderMessage: (slot) => invitationMessage({ ...slot, name: o.name }),
-      });
-      // Nomor kandidat hanya dalam bentuk tersamar di audit.
-      await ctx.audit(viewer, 'invite', {
-        invitationId: res.invitationId,
-        botId: o.botId,
-        slotId: o.slotId,
-        phone: maskPhone(phoneE164),
-      });
-      return res;
+      o: { botId: string; slotId: string; recipients: { phone: string; name?: string }[] },
+    ): Promise<InviteResult[]> {
+      if (o.recipients.length === 0) throw new ValidationError('pilih minimal satu nomor');
+      if (o.recipients.length > MAX_BATCH)
+        throw new ValidationError(`maks. ${MAX_BATCH} nomor sekali kirim`);
+      await assertInviteBot(viewer, o.botId);
+      const taken = new Set(await deps.invitations.invitedPhones(o.slotId));
+      const results: InviteResult[] = [];
+      for (const r of o.recipients) {
+        const phone = normalizePhone(r.phone);
+        if (!phone) {
+          results.push({ phone: r.phone, status: 'invalid' });
+          continue;
+        }
+        if (taken.has(phone)) {
+          results.push({ phone, status: 'already_invited' });
+          continue;
+        }
+        taken.add(phone);
+        try {
+          await invite(viewer, { ...o, phone, ...(r.name ? { name: r.name } : {}) });
+          results.push({ phone, status: 'invited' });
+        } catch (err) {
+          // Gagal di satu nomor (mis. slot dihapus, bentrok bersamaan) → catat, lanjut berikutnya.
+          if (err instanceof PermissionDeniedError) throw err;
+          results.push({ phone, status: 'failed' });
+        }
+      }
+      return results;
     },
 
     async markAttendance(
@@ -173,6 +321,15 @@ export function createInvitationService(
         actor: recruiterActor,
       });
       await ctx.audit(viewer, 'rsvp:set', { invitationId: o.invitationId, from: d.from, to: d.to });
+    },
+
+    /** Review selesai tanpa mengubah status RSVP (status sekarang sudah benar). Idempoten. */
+    async keepRsvp(viewer: Viewer, invitationId: string) {
+      assertCanActOn(viewer, 'review', await invitationOwner(invitationId));
+      if (!(await deps.invitations.getById(invitationId)))
+        throw new NotFoundError('undangan tidak ditemukan');
+      const cleared = await deps.invitations.clearNeedsReview(invitationId, viewer.recruiterId);
+      if (cleared) await ctx.audit(viewer, 'rsvp:keep', { invitationId });
     },
   };
 }

@@ -55,7 +55,12 @@ describe('InboxService', () => {
       quiet.map((r) => [r.conversationId, r.noResponse]),
       [[ids.convB, true]],
     );
-    assert.deepEqual(await inbox.summary(admin), { attention: 1, noResponse: 1 });
+    assert.deepEqual(await inbox.summary(admin), {
+      attention: 1,
+      noResponse: 1,
+      unseen: 1,
+      aiOff: 0,
+    });
   });
 
   it('balas dari browser: lewat outbox (manual), idempoten, eskalasi selesai, isi tidak diaudit', async () => {
@@ -66,9 +71,21 @@ describe('InboxService', () => {
     assert.equal(log.outbox[0]?.kind, 'manual');
     assert.equal(log.outbox[0]?.body, 'Gaji dijelaskan saat interview ya Kak');
     assert.equal((await inbox.detail(recA, ids.convA)).row.escalation, null);
+    assert.equal((await inbox.detail(recA, ids.convA)).row.agentPaused, true, 'AI nonaktif');
+    assert.ok((await inbox.detail(recA, ids.convA)).row.aiResumesAt, 'aktif lagi otomatis');
     const audit = log.audits.find((a) => a.action === 'messaging:reply');
     assert.ok(audit);
     assert.doesNotMatch(JSON.stringify(log.audits), /Gaji/);
+  });
+
+  it('aktifkan AI + balas sekarang: permintaan dicatat untuk worker; tanpa itu tidak', async () => {
+    const { inbox, log } = fixture();
+    await inbox.setAgent(recA, ids.convA, true);
+    assert.deepEqual(log.replyRequests, []);
+    await inbox.setAgent(recA, ids.convA, true, true);
+    assert.deepEqual(log.replyRequests, [ids.convA]);
+    await inbox.setAgent(recA, ids.convA, false, true);
+    assert.deepEqual(log.replyRequests, [ids.convA]);
   });
 
   it('pesan kosong / chat orang lain ditolak', async () => {
@@ -78,9 +95,22 @@ describe('InboxService', () => {
     assert.equal(log.outbox.length, 0);
   });
 
-  it('tandai selesai', async () => {
-    const { inbox } = fixture();
+  it('selesai: eskalasi ditutup DAN review undangan selesai (status RSVP tetap)', async () => {
+    const { inbox, log } = fixture();
+    assert.equal((await inbox.detail(admin, ids.convA)).row.needsReview, true);
     await inbox.resolve(admin, ids.convA);
-    assert.deepEqual(await inbox.summary(admin), { attention: 0, noResponse: 1 });
+    const d = await inbox.detail(admin, ids.convA);
+    assert.equal(d.row.escalation, null);
+    assert.equal(d.row.needsReview, false);
+    assert.deepEqual(await inbox.summary(admin), {
+      attention: 0,
+      noResponse: 1,
+      unseen: 0,
+      aiOff: 0,
+    });
+    assert.ok(log.audits.some((a) => a.action === 'rsvp:keep'));
+    // Idempoten: klik kedua tidak mencatat ulang.
+    await inbox.resolve(admin, ids.convA);
+    assert.equal(log.audits.filter((a) => a.action === 'rsvp:keep').length, 1);
   });
 });

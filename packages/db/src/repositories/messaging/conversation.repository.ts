@@ -1,11 +1,12 @@
 import type {
   AgentConversation,
+  AgentReplyRequest,
   AgentTurn,
   ConversationStore,
   ReplyTemplate,
   UpcomingSlot,
 } from '@recap/core';
-import { and, asc, desc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../../client';
 import {
   contacts,
@@ -16,24 +17,26 @@ import {
   positions,
   replyTemplates,
 } from '../../schema';
+import { AGENT_PAUSED_SINCE_SQL } from './_agent-paused';
+import { escalationAnsweredSql } from './_escalation-answered';
+
+const ATTACHMENT_TYPES = ['image', 'document', 'audio', 'location'] as const;
 
 export class ConversationRepository implements ConversationStore {
   constructor(private readonly db: Db) {}
 
   /**
-   * Eskalasi "masih menunggu" = state escalated & belum ada pesan teks recruiter sesudah
-   * escalated_at. Bila menunggu: hanya alasan yang diperbarui; bila tidak: eskalasi baru.
+   * Eskalasi "masih menunggu" = state escalated & belum dijawab recruiter
+   * (`escalationAnsweredSql`). Bila menunggu: hanya alasan yang diperbarui; bila tidak: eskalasi baru.
    */
-  async escalate(conversationId: string, reason: string) {
+  async escalate(conversationId: string, reason: string, opts?: { offHours?: boolean }) {
+    const offHours = opts?.offHours ?? false;
     const [row] = rowsOf<{ already_pending: boolean }>(
       await this.db.execute(sql`
         with prev as (
           select c.id,
-                 c.state = 'escalated' and c.escalated_at is not null and not exists (
-                   select 1 from messages m
-                    where m.conversation_id = c.id and m.sender_kind = 'human'
-                      and m.body is not null and m.ts > c.escalated_at
-                 ) as pending
+                 c.state = 'escalated' and c.escalated_at is not null
+                   and not ${escalationAnsweredSql('c')} as pending
             from conversations c
            where c.id = ${conversationId}
              for update
@@ -46,7 +49,10 @@ export class ConversationRepository implements ConversationStore {
                    then case when position(${reason} in c.escalated_reason) > 0 then c.escalated_reason
                              else left(c.escalated_reason || '; ' || ${reason}, 500) end
                  else ${reason} end,
-               escalated_at = case when prev.pending then c.escalated_at else now() end
+               escalated_at = case when prev.pending then c.escalated_at else now() end,
+               -- sekali kandidat dibalas "di luar jam kerja", label itu bertahan sampai ditangani
+               escalated_off_hours = case when prev.pending then c.escalated_off_hours or ${offHours}::boolean
+                                          else ${offHours}::boolean end
           from prev
          where c.id = prev.id
         returning prev.pending as already_pending`),
@@ -64,6 +70,18 @@ export class ConversationRepository implements ConversationStore {
     return row?.id ?? null;
   }
 
+  async recruiterRepliedAfter(conversationId: string, messageId: string): Promise<boolean> {
+    const [row] = rowsOf<{ answered: boolean }>(
+      await this.db.execute(sql`
+        select exists (
+          select 1 from messages h, messages m
+           where m.id = ${messageId}::uuid and h.conversation_id = ${conversationId}::uuid
+             and h.sender_kind = 'human' and h.body is not null and h.ts > m.ts
+        ) as answered`),
+    );
+    return row?.answered ?? false;
+  }
+
   async agentConversation(
     conversationId: string,
     historyLimit: number,
@@ -72,10 +90,12 @@ export class ConversationRepository implements ConversationStore {
       .select({
         botId: conversations.botId,
         contactId: conversations.contactId,
-        name: contacts.name,
+        // Nama tersimpan dulu; nama profil WhatsApp sebagai cadangan untuk asisten.
+        name: sql<string | null>`coalesce(${contacts.name}, ${contacts.waName})`,
         state: conversations.state,
         escalatedAt: conversations.escalatedAt,
         escalatedReason: conversations.escalatedReason,
+        escalatedOffHours: conversations.escalatedOffHours,
       })
       .from(conversations)
       .innerJoin(contacts, eq(contacts.id, conversations.contactId))
@@ -87,10 +107,21 @@ export class ConversationRepository implements ConversationStore {
         direction: messages.direction,
         senderKind: messages.senderKind,
         body: messages.body,
+        type: messages.type,
+        fileName: sql<string | null>`coalesce(
+          ${messages.raw} #>> '{message,documentMessage,fileName}',
+          ${messages.raw} #>> '{message,documentWithCaptionMessage,message,documentMessage,fileName}'
+        )`,
         ts: messages.ts,
       })
       .from(messages)
-      .where(and(eq(messages.conversationId, conversationId), isNotNull(messages.body)))
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          // Lampiran tanpa keterangan tetap masuk riwayat agar asisten tahu CV/berkas sudah dikirim.
+          or(isNotNull(messages.body), inArray(messages.type, [...ATTACHMENT_TYPES])),
+        ),
+      )
       .orderBy(desc(messages.ts))
       .limit(historyLimit);
     const history: AgentTurn[] = recent.reverse().map((m) => ({
@@ -102,6 +133,7 @@ export class ConversationRepository implements ConversationStore {
             : 'recruiter',
       text: m.body ?? '',
       at: m.ts,
+      ...(m.type === 'text' ? {} : { attachment: { kind: m.type, fileName: m.fileName } }),
     }));
 
     // Undangan terdekat yang belum lewat; bila tidak ada, yang terakhir dalam 3 hari ke belakang.
@@ -127,10 +159,14 @@ export class ConversationRepository implements ConversationStore {
       .orderBy(sql`${interviewSlots.startsAt} < now()`, asc(interviewSlots.startsAt))
       .limit(1);
 
-    // Eskalasi masih menunggu bila belum ada balasan recruiter sesudah escalated_at.
+    // Eskalasi masih menunggu bila belum dijawab recruiter: tidak ada balasan recruiter sesudah
+    // pesan kandidat terakhir sebelum escalated_at (sama dengan `escalationAnsweredSql`).
     const since = conv.state === 'escalated' ? conv.escalatedAt : null;
-    const pending =
-      since && !history.some((t) => t.from === 'recruiter' && t.at.getTime() > since.getTime());
+    let pending = false;
+    if (since) {
+      const trigger = history.findLast((t) => t.from === 'candidate' && t.at <= since)?.at ?? since;
+      pending = !history.some((t) => t.from === 'recruiter' && t.text && t.at > trigger);
+    }
 
     return {
       conversationId,
@@ -138,26 +174,52 @@ export class ConversationRepository implements ConversationStore {
       candidateName: conv.name,
       history,
       invitation: inv ?? null,
-      pendingEscalation: pending && since ? { since, reason: conv.escalatedReason ?? null } : null,
+      pendingEscalation:
+        pending && since
+          ? { since, reason: conv.escalatedReason ?? null, offHours: conv.escalatedOffHours }
+          : null,
     };
   }
 
   /** True jika recruiter membalas manual dari HP dalam N menit terakhir. */
-  async hasRecentHumanReply(conversationId: string, minutes: number): Promise<boolean> {
-    const [row] = await this.db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.conversationId, conversationId),
-          eq(messages.senderKind, 'human'),
-          // Pesan sistem tanpa teks (sinkronisasi saat menautkan perangkat) tidak dihitung.
-          isNotNull(messages.body),
-          gt(messages.ts, sql`now() - make_interval(mins => ${minutes})`),
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
+  async agentPausedSince(conversationId: string): Promise<Date | null> {
+    const [row] = rowsOf<{ since: Date | string | null }>(
+      await this.db.execute(sql`
+        select ${AGENT_PAUSED_SINCE_SQL} as since from conversations cv
+         where cv.id = ${conversationId}::uuid`),
+    );
+    return row?.since ? new Date(row.since) : null;
+  }
+
+  async claimAgentReplyRequests(limit: number): Promise<AgentReplyRequest[]> {
+    // Klaim + kosongkan dalam satu pernyataan (skip locked) → tiap permintaan diproses sekali.
+    const rows = rowsOf<{
+      conversation_id: string;
+      bot_id: string;
+      message_id: string;
+      body: string | null;
+    }>(
+      await this.db.execute(sql`
+        with k as (
+          update conversations c set agent_reply_requested_at = null
+           where c.id in (select id from conversations
+                           where agent_reply_requested_at is not null
+                           order by agent_reply_requested_at
+                           limit ${limit} for update skip locked)
+          returning c.id, c.bot_id)
+        select k.id as conversation_id, k.bot_id, m.id as message_id, m.body
+          from k
+          cross join lateral (select id, body, direction from messages
+                               where conversation_id = k.id
+                               order by ts desc limit 1) m
+         where m.direction = 'in'`),
+    );
+    return rows.map((r) => ({
+      conversationId: r.conversation_id,
+      botId: r.bot_id,
+      messageId: r.message_id,
+      text: r.body,
+    }));
   }
 
   /** Jadwal terdekat yang belum lewat untuk percakapan ini (data untuk template jawaban). */

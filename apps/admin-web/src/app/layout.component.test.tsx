@@ -16,10 +16,9 @@ describe('menu sesuai izin', () => {
     renderApp('/settings');
     expect(await menuLabels()).toEqual([
       'Ringkasan',
-      'Rekap',
+      'Lowongan',
       'Percakapan',
       'Antrean Review',
-      'Jadwal & Undangan',
       'Nomor WhatsApp',
       'Asisten',
       'Pengguna',
@@ -32,10 +31,9 @@ describe('menu sesuai izin', () => {
     renderApp('/');
     expect(await menuLabels()).toEqual([
       'Ringkasan',
-      'Rekap',
+      'Lowongan',
       'Percakapan',
       'Antrean Review',
-      'Jadwal & Undangan',
       'Nomor WhatsApp',
       'Asisten',
     ]);
@@ -44,7 +42,7 @@ describe('menu sesuai izin', () => {
   it('supervisor hanya rekap & nomor WA; route terlarang → 403', async () => {
     mockApi({ 'GET /api/auth/me': meFor('supervisor') });
     renderApp('/review');
-    expect(await menuLabels()).toEqual(['Ringkasan', 'Rekap', 'Nomor WhatsApp']);
+    expect(await menuLabels()).toEqual(['Ringkasan', 'Lowongan', 'Nomor WhatsApp']);
     expect(screen.getByRole('heading', { name: /403/ })).toBeInTheDocument();
   });
 
@@ -53,6 +51,28 @@ describe('menu sesuai izin', () => {
     renderApp('/');
     expect(await screen.findByText('Rina Recruiter')).toBeInTheDocument();
     expect(screen.getByText('Recruiter')).toBeInTheDocument();
+  });
+});
+
+describe('sidebar ala WhatsApp Web', () => {
+  it('diciutkan secara bawaan; bisa dilebarkan dan pilihan diingat', async () => {
+    localStorage.removeItem('recap.sidebar.expanded');
+    mockApi({ 'GET /api/auth/me': meFor('admin') });
+    renderApp('/');
+    const toggle = await screen.findByRole('button', { name: 'Lebarkan menu' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Ciutkan menu' })).toBeInTheDocument();
+    expect(localStorage.getItem('recap.sidebar.expanded')).toBe('1');
+    await userEvent.click(screen.getByRole('button', { name: 'Ciutkan menu' }));
+    expect(localStorage.getItem('recap.sidebar.expanded')).toBe('0');
+  });
+
+  it('menu akun dari avatar di bawah rel', async () => {
+    mockApi({ 'GET /api/auth/me': meFor('recruiter', 'Rina Recruiter') });
+    renderApp('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Profil & akun' }));
+    expect(await screen.findByRole('menuitem', { name: /Keluar/ })).toBeInTheDocument();
   });
 });
 

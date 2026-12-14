@@ -16,6 +16,7 @@ import {
   invitationEvents,
   invitations,
   outbox,
+  positions,
 } from '../../schema';
 
 export class OptimisticLockError extends Error {}
@@ -124,6 +125,27 @@ export class InvitationRepository implements InvitationStore {
     });
   }
 
+  async clearNeedsReview(invitationId: string, recruiterId: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(invitations)
+        .set({ needsReview: false, updatedAt: new Date() })
+        .where(and(eq(invitations.id, invitationId), eq(invitations.needsReview, true)))
+        .returning({ id: invitations.id });
+      if (updated.length !== 1) return false;
+      await tx.insert(invitationEvents).values({
+        invitationId,
+        field: 'needs_review',
+        oldValue: 'true',
+        newValue: 'false',
+        actorKind: 'recruiter',
+        actorId: recruiterId,
+        note: 'status sudah benar',
+      });
+      return true;
+    });
+  }
+
   /** Hari-H: hanya recruiter. Aturan waktu dicek di core (canRecordAttendance). */
   async recordAttendance(o: {
     invitationId: string;
@@ -157,19 +179,22 @@ export class InvitationRepository implements InvitationStore {
     phoneE164: string;
     name?: string;
     renderMessage: (slot: {
-      positionCode: string;
+      positionTitle: string;
       startsAt: Date;
       location: string | null;
+      invitationText: string | null;
     }) => string;
   }) {
     return this.db.transaction(async (tx) => {
       const [slot] = await tx
         .select({
-          positionCode: interviewSlots.positionCode,
+          positionTitle: positions.title,
           startsAt: interviewSlots.startsAt,
           location: interviewSlots.location,
+          invitationText: interviewSlots.invitationText,
         })
         .from(interviewSlots)
+        .innerJoin(positions, eq(positions.code, interviewSlots.positionCode))
         .where(eq(interviewSlots.id, o.slotId));
       if (!slot) throw new Error(`slot ${o.slotId} tidak ditemukan`);
 
@@ -207,6 +232,15 @@ export class InvitationRepository implements InvitationStore {
   }
 
   /** Undangan dalam satu slot (nomor tersamar); ownerId null = semua bot. */
+  async invitedPhones(slotId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ phone: contacts.phoneE164 })
+      .from(invitations)
+      .innerJoin(contacts, eq(contacts.id, invitations.contactId))
+      .where(eq(invitations.slotId, slotId));
+    return rows.flatMap((r) => (r.phone ? [r.phone] : []));
+  }
+
   async listBySlot(slotId: string, ownerId: string | null): Promise<SlotInvitationRow[]> {
     const rows = await this.db
       .select({

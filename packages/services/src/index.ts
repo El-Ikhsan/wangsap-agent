@@ -96,7 +96,14 @@ export function createServices(deps: ServiceDeps, opts: ServiceOptions = {}) {
         },
         ctx,
       ),
-      inbox: createInboxService(deps.messaging, ctx),
+      inbox: createInboxService(
+        {
+          ...deps.messaging,
+          invitations: deps.attendance.invitations,
+          settings: deps.settings.settings,
+        },
+        ctx,
+      ),
     },
   };
 }

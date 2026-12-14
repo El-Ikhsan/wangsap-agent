@@ -54,7 +54,9 @@ Lokasi: `core/src/<modul>/`, `db/src/schema/<modul>.schema.ts`, `db/src/reposito
   menampilkannya (hanya admin & pemilik bot). Gateway menyamakan channel dengan DB tiap ±5 detik.
 - Semua pesan keluar WhatsApp **hanya** lewat tabel `outbox` (`OutboxRepository` / port `OutboxStore`).
 - Asisten (ADR-18): jawab hanya dari profil, FAQ (`reply_templates`, acuan isi — ditulis ulang LLM) & data
-  jadwal; selain itu eskalasi + pesan tunggu. Chat dibuka (read receipt) & "mengetik" sebelum membalas.
+  jadwal; selain itu eskalasi (review). Jam kerja: review diam-diam tanpa balasan & tanpa read receipt;
+  di luar jam kerja: balas "di luar jam kerja" + review. Recruiter membalas manual (web/HP) → AI nonaktif
+  di chat itu sampai "Aktifkan AI" atau otomatis sesudah `agent.auto_resume_hours` (bawaan 6 jam). Chat dibuka (read receipt) & "mengetik" sebelum membalas.
   Tidak boleh mengaku manusia. Satu akun = satu bot WhatsApp.
 - Perubahan status RSVP **hanya** lewat `decideRsvpTransition()` di core. Kehadiran (attended/no_show) hanya diisi recruiter.
 - Cek izin dengan `can(viewer, permission)` dari core — jangan menulis `role === 'admin'` di mana pun.
@@ -96,7 +98,8 @@ Boleh tanpa akhiran: `index.ts` (re-export / composition root), `app.ts`, isi fo
 Tidak boleh ada dua file bernama sama dalam satu paket. Nama kelas tanpa prefiks teknologi (`InvitationRepository`).
 
 - Identifier bahasa Inggris; komentar, log operator, dan teks ke kandidat bahasa Indonesia.
-- Nomor telepon selalu lewat `normalizePhone()` (E.164) dan ditampilkan dengan `maskPhone()`.
+- Nomor telepon selalu lewat `normalizePhone()` (E.164) dan ditampilkan dengan `maskPhone()` — kecuali halaman
+  Percakapan (kotak masuk), yang menampilkan nomor lengkap atas keputusan pemilik produk (2026-12-07).
 - Jangan log isi pesan/nomor lengkap. **Nomor** kandidat tidak pernah dikirim ke LLM; nama & isi chat boleh
   untuk asisten (ADR-18).
 - Validasi input dengan zod. Tidak ada `any` (Biome `noExplicitAny: error`).

@@ -1,19 +1,51 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { invitationMessage, matchTemplate, renderTemplate } from './candidate-message.templates';
+import {
+  invitationMessage,
+  matchTemplate,
+  renderTemplate,
+  unfilledInvitationParts,
+} from './candidate-message.templates';
 
 describe('pesan kandidat', () => {
-  it('undangan memuat posisi, waktu WIB, lokasi', () => {
+  const SLOT = {
+    positionTitle: 'Concierge Bell Boy',
+    startsAt: new Date('2026-12-08T03:00:00Z'), // 10.00 WIB
+  };
+
+  it('template bawaan: posisi, hari/tanggal & jam WIB terisi; alamat & link masih penanda', () => {
+    const m = invitationMessage(SLOT);
+    assert.ok(m.startsWith('*[UNDANGAN INTERVIEW TAHAP 1]*'));
+    assert.ok(m.includes('posisi *Concierge Bell Boy*'));
+    assert.ok(m.includes('Hari/Tanggal : Selasa, 8 Desember 2026'));
+    assert.ok(m.includes('Pukul : 10.00 WIB (Sudah berada di tempat)'));
+    assert.deepEqual(unfilledInvitationParts(m), ['[alamat lengkap]', '[link Google Maps]']);
+  });
+
+  it('teks slot (satu kolom) dengan alamat & link ditulis langsung', () => {
+    const template = 'Posisi *{{posisi}}*\nTempat : Kantor Pusat\n\nhttps://maps.app.goo.gl/abc';
+    const m = invitationMessage({ ...SLOT, template });
+    assert.equal(
+      m,
+      'Posisi *Concierge Bell Boy*\nTempat : Kantor Pusat\n\nhttps://maps.app.goo.gl/abc',
+    );
+    assert.deepEqual(unfilledInvitationParts(m), []);
+  });
+
+  it('baris berisi isian kosong dibuang; isian tak dikenal jadi kosong', () => {
     const m = invitationMessage({
-      name: 'Rina',
-      positionCode: 'A',
-      startsAt: new Date('2026-12-01T02:00:00Z'),
-      location: 'Kantor Cikarang',
+      ...SLOT,
+      template: 'Halo {{nama}}\n{{nama}}\n\n\n\n{{posisi}} {{jam}} {{tidak_ada}}.',
     });
-    assert.ok(m.startsWith('Halo Rina'));
-    assert.ok(m.includes('posisi A'));
-    assert.ok(m.includes('09.00 WIB') || m.includes('09:00 WIB'));
-    assert.ok(m.includes('Kantor Cikarang'));
+    assert.equal(m, 'Halo\n\nConcierge Bell Boy 10.00 WIB .');
+  });
+
+  it('template lama dengan {{lokasi}} tetap jalan', () => {
+    assert.ok(
+      invitationMessage({ ...SLOT, location: null, template: 'Tempat : {{lokasi}}' }).includes(
+        'Tempat : -',
+      ),
+    );
   });
 
   it('render template', () => {

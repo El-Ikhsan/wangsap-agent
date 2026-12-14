@@ -1,8 +1,8 @@
 import { lazy, type ReactNode, Suspense } from 'react';
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import { AuthGuard, RequirePermission } from './auth-guard.component';
 import { Layout } from './layout.component';
-import { NAV, type NavItem } from './navigation';
+import { NAV, type NavItem, SLOT_ACCESS } from './navigation';
 import { NotFoundPage } from './not-found.page';
 
 /** Halaman dimuat per route (code-splitting); Suspense ada di Layout & di route /login. */
@@ -16,8 +16,11 @@ const ReviewPage = lazy(() =>
 const SlotDetailPage = lazy(() =>
   import('@/attendance/slot-detail.page').then((m) => ({ default: m.SlotDetailPage })),
 );
-const SlotsPage = lazy(() =>
-  import('@/attendance/slots.page').then((m) => ({ default: m.SlotsPage })),
+const PositionsPage = lazy(() =>
+  import('@/attendance/positions.page').then((m) => ({ default: m.PositionsPage })),
+);
+const PositionDetailPage = lazy(() =>
+  import('@/attendance/position-detail.page').then((m) => ({ default: m.PositionDetailPage })),
 );
 const ChannelsPage = lazy(() =>
   import('@/channels/channels.page').then((m) => ({ default: m.ChannelsPage })),
@@ -35,7 +38,6 @@ const SettingsPage = lazy(() =>
 const OverviewPage = lazy(() =>
   import('@/recap/overview.page').then((m) => ({ default: m.OverviewPage })),
 );
-const RecapPage = lazy(() => import('@/recap/recap.page').then((m) => ({ default: m.RecapPage })));
 
 const guarded = (nav: NavItem, element: ReactNode) => (
   <RequirePermission any={nav.any}>{element}</RequirePermission>
@@ -59,15 +61,25 @@ export const routes: RouteObject[] = [
     ),
     children: [
       { index: true, element: guarded(NAV.overview, <OverviewPage />) },
-      { path: 'recap', element: guarded(NAV.recap, <RecapPage />) },
+      { path: 'positions', element: guarded(NAV.positions, <PositionsPage />) },
+      { path: 'positions/:code', element: guarded(NAV.positions, <PositionDetailPage />) },
+      // URL lama (Rekap, Jadwal & Undangan) → Lowongan.
+      { path: 'recap', element: <Navigate to="/positions" replace /> },
+      { path: 'slots', element: <Navigate to="/positions" replace /> },
       { path: 'conversations', element: guarded(NAV.conversations, <ConversationsPage />) },
       {
         path: 'conversations/:id',
         element: guarded(NAV.conversations, <ConversationsPage />),
       },
       { path: 'review', element: guarded(NAV.review, <ReviewPage />) },
-      { path: 'slots', element: guarded(NAV.slots, <SlotsPage />) },
-      { path: 'slots/:id', element: guarded(NAV.slots, <SlotDetailPage />) },
+      {
+        path: 'slots/:id',
+        element: (
+          <RequirePermission any={SLOT_ACCESS}>
+            <SlotDetailPage />
+          </RequirePermission>
+        ),
+      },
       {
         path: 'slots/:id/attendance',
         element: (

@@ -1,5 +1,5 @@
 import type { Position, SlotInvitationCount, SlotRow, SlotStore } from '@recap/core';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../client';
 import { bots, interviewSlots, invitations, positions } from '../../schema';
 
@@ -8,6 +8,7 @@ const slotColumns = {
   positionCode: interviewSlots.positionCode,
   startsAt: interviewSlots.startsAt,
   location: interviewSlots.location,
+  invitationText: interviewSlots.invitationText,
 };
 
 export class SlotRepository implements SlotStore {
@@ -17,6 +18,7 @@ export class SlotRepository implements SlotStore {
     positionCode: string;
     startsAt: Date;
     location?: string | null;
+    invitationText?: string | null;
     createdBy?: string;
   }) {
     const [row] = await this.db
@@ -25,6 +27,7 @@ export class SlotRepository implements SlotStore {
         positionCode: o.positionCode,
         startsAt: o.startsAt,
         location: o.location ?? null,
+        invitationText: o.invitationText ?? null,
         createdBy: o.createdBy ?? null,
       })
       .returning({ id: interviewSlots.id });
@@ -57,18 +60,40 @@ export class SlotRepository implements SlotStore {
     return row ?? null;
   }
 
+  async latestInvitationText(): Promise<string | null> {
+    const [row] = await this.db
+      .select({ text: interviewSlots.invitationText })
+      .from(interviewSlots)
+      .where(isNotNull(interviewSlots.invitationText))
+      .orderBy(desc(interviewSlots.createdAt))
+      .limit(1);
+    return row?.text ?? null;
+  }
+
   async listPositions(): Promise<Position[]> {
-    return this.db
-      .select({ code: positions.code, title: positions.title })
-      .from(positions)
-      .orderBy(asc(positions.code));
+    const rows = await this.db.select().from(positions).orderBy(asc(positions.code));
+    return rows.map((r) => ({
+      code: r.code,
+      title: r.title,
+      isOpen: r.isOpen,
+      details: {
+        placement: r.placement,
+        salary: r.salary,
+        requirements: r.requirements,
+        workingHours: r.workingHours,
+        benefits: r.benefits,
+        jobDescription: r.jobDescription,
+        notes: r.notes,
+      },
+    }));
   }
 
   async upsertPosition(p: Position) {
+    const row = { title: p.title, isOpen: p.isOpen, ...p.details, updatedAt: new Date() };
     await this.db
       .insert(positions)
-      .values(p)
-      .onConflictDoUpdate({ target: positions.code, set: { title: p.title } });
+      .values({ code: p.code, ...row })
+      .onConflictDoUpdate({ target: positions.code, set: row });
   }
 
   async invitationCounts(

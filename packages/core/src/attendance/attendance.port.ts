@@ -25,6 +25,11 @@ export interface InvitationStore {
     sourceMessageId: Uuid | undefined,
     note: string,
   ): Promise<void>;
+  /**
+   * Recruiter menyatakan status RSVP sekarang sudah benar: needs_review dihapus tanpa mengubah
+   * status, dicatat di invitation_events. false bila undangan memang tidak sedang perlu review.
+   */
+  clearNeedsReview(invitationId: Uuid, recruiterId: Uuid): Promise<boolean>;
   /** Hari-H: hanya recruiter. Aturan waktu dicek di core (canRecordAttendance). */
   recordAttendance(o: {
     invitationId: Uuid;
@@ -42,13 +47,16 @@ export interface InvitationStore {
     phoneE164: string;
     name?: string;
     renderMessage: (slot: {
-      positionCode: string;
+      positionTitle: string;
       startsAt: Date;
       location: string | null;
+      invitationText: string | null;
     }) => string;
   }): Promise<{ invitationId: Uuid }>;
   /** Undangan dalam satu slot; ownerId null = semua bot. */
   listBySlot(slotId: Uuid, ownerId: Uuid | null): Promise<SlotInvitationRow[]>;
+  /** Nomor (E.164) yang sudah diundang ke slot ini, semua bot — untuk undangan massal. */
+  invitedPhones(slotId: Uuid): Promise<string[]>;
 }
 
 /** Port: slot interview. */
@@ -57,12 +65,15 @@ export interface SlotStore {
     positionCode: string;
     startsAt: Date;
     location?: string | null;
+    invitationText?: string | null;
     createdBy?: Uuid;
   }): Promise<{ id: Uuid }>;
   /** Slot dengan tanggal (Asia/Jakarta) dalam rentang [dateFrom, dateTo], urut waktu. */
   listSlots(o: { dateFrom: string; dateTo: string; positionCode?: string }): Promise<SlotRow[]>;
   getSlot(id: Uuid): Promise<SlotRow | null>;
   listPositions(): Promise<Position[]>;
+  /** Pesan undangan slot terakhir yang dibuat (isi awal kolom "Pesan undangan"). */
+  latestInvitationText(): Promise<string | null>;
   /** Tambah posisi baru, atau ubah judul bila kode sudah ada. */
   upsertPosition(p: Position): Promise<void>;
   /** Jumlah undangan per slot & status; ownerId null = semua bot. */

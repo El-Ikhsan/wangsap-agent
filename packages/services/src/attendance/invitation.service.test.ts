@@ -62,6 +62,14 @@ describe('InvitationService: kepemilikan bot', () => {
     assert.deepEqual(writes, ['rsvp:inv-A:invited->confirmed']);
   });
 
+  it('keepRsvp: review selesai tanpa ubah status; hanya pemilik bot', async () => {
+    const { services, writes } = recordingDeps();
+    const commands = services.attendance.invitations;
+    await assert.rejects(commands.keepRsvp(recruiterB, 'inv-A'), PermissionDeniedError);
+    await commands.keepRsvp(recruiterA, 'inv-A');
+    assert.deepEqual(writes, ['keep:inv-A:rA']);
+  });
+
   it('supervisor tidak bisa membuat slot / mencatat kehadiran', async () => {
     const { services, writes } = recordingDeps();
     const commands = services.attendance.invitations;
@@ -138,6 +146,27 @@ describe('InvitationService: baca slot', () => {
     assert.deepEqual(scopes.invite, ['rB']);
     await assert.rejects(inv.slotInvitations(admin, 'slot-x'), NotFoundError);
     await assert.rejects(inv.slotInvitations(supervisor, 'slot-1'), PermissionDeniedError);
+  });
+
+  it('lowongan baru tanpa kode → kode otomatis dari judul, tidak menimpa yang ada', async () => {
+    const { services, writes } = recordingDeps();
+    const positions = services.attendance.invitations;
+    // Posisi 'A' sudah ada di fake; judul "A" harus menghasilkan kode lain.
+    const p = await positions.upsertPosition(admin, { title: 'A' });
+    assert.equal(p.code, 'A-2');
+    const q = await positions.upsertPosition(admin, { title: 'Concierge / Bell Boy' });
+    assert.equal(q.code, 'CONCIERGE-BELL-BOY');
+    assert.deepEqual(writes, ['position:A-2', 'position:CONCIERGE-BELL-BOY']);
+  });
+
+  it('ubah lowongan dengan kode → kode tetap walau judul berubah', async () => {
+    const { services } = recordingDeps();
+    const p = await services.attendance.invitations.upsertPosition(admin, {
+      code: 'a',
+      title: 'Admin Gudang',
+    });
+    assert.equal(p.code, 'A');
+    assert.equal(p.title, 'Admin Gudang');
   });
 
   it('listPositions boleh untuk semua role yang bisa melihat rekap/mengundang', async () => {

@@ -27,6 +27,15 @@ export const SETTING_META: Record<string, Meta> = {
     label: 'Klasifikasi dengan model lokal (ML)',
     help: 'Memakai model yang berjalan di server sendiri (tanpa mengirim data ke luar).',
   },
+  [SETTINGS.agentAutoResumeHours.key]: {
+    kind: 'number',
+    label: 'AI aktif lagi otomatis setelah',
+    help: 'Membalas manual (dari dashboard atau langsung dari WhatsApp) menonaktifkan AI di chat itu. Sesudah sekian jam tanpa balasan manual, AI aktif lagi sendiri. 0 = hanya lewat tombol "Aktifkan AI".',
+    min: 0,
+    max: 168,
+    step: 1,
+    unit: 'jam',
+  },
   [SETTINGS.minConfidence.key]: {
     kind: 'number',
     label: 'Batas keyakinan klasifikasi',
@@ -34,15 +43,6 @@ export const SETTING_META: Record<string, Meta> = {
     min: 0.5,
     max: 1,
     step: 0.01,
-  },
-  [SETTINGS.humanHoldMinutes.key]: {
-    kind: 'number',
-    label: 'Jeda setelah recruiter membalas manual',
-    help: 'Balasan otomatis ditahan selama sekian menit setelah recruiter membalas sendiri dari HP.',
-    min: 0,
-    max: 240,
-    step: 1,
-    unit: 'menit',
   },
 };
 

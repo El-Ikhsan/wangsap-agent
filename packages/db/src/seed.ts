@@ -22,8 +22,7 @@ export const SEED_DEV_SQL = `
   insert into app_settings (key, value) values
     ('classifier.min_confidence', '0.9'),
     ('ml.enabled', 'false'),
-    ('llm.enabled', 'false'),
-    ('reply.human_hold_minutes', '30')
+    ('llm.enabled', 'false')
   on conflict do nothing;
 `;
 

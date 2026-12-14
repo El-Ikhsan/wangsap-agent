@@ -91,6 +91,23 @@ describe('Antrean Review', () => {
     );
   });
 
+  it('"Status sudah benar" menyelesaikan review tanpa mengubah status', async () => {
+    const { calls } = mockApi({
+      'GET /api/auth/me': meFor('recruiter'),
+      'GET /api/review': queue(),
+      [`POST /api/review/${INV_1}/keep`]: { body: { ok: true } },
+    });
+    renderApp('/review');
+    await screen.findByText('Rina');
+    await userEvent.click(within(card('Rina')).getByRole('button', { name: /Status sudah benar/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'POST' && c.path.endsWith(`/${INV_1}/keep`))).toBe(
+        true,
+      ),
+    );
+    expect(calls.some((c) => c.path.endsWith('/decision'))).toBe(false);
+  });
+
   it('optimistic: kartu hilang, lalu kembali + toast bila API gagal', async () => {
     let fail: (() => void) | undefined;
     const gate = new Promise<void>((r) => {

@@ -12,8 +12,69 @@ const CreateInvitation = z
   })
   .openapi('CreateInvitation');
 
+const BatchInvitation = z
+  .object({
+    bot_id: UuidParam,
+    slot_id: UuidParam,
+    recipients: z
+      .array(
+        z.object({
+          phone: z.string().min(1).max(25).openapi({ example: '085712345678' }),
+          name: z.string().max(100).optional(),
+        }),
+      )
+      .min(1)
+      .max(100),
+  })
+  .openapi('BatchInvitation');
+
+const BatchResult = z
+  .object({
+    items: z.array(
+      z.object({
+        phone: z.string().openapi({ description: 'E.164 bila valid; teks asli bila tidak' }),
+        status: z.enum(['invited', 'already_invited', 'invalid', 'failed']),
+      }),
+    ),
+  })
+  .openapi('BatchInvitationResult');
+
 export const invitationRoutes = (deps: AppDeps) =>
   newRouter()
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/batch',
+        tags: ['invitations'],
+        summary: 'Undang banyak nomor sekaligus ke satu slot (maks. 100)',
+        description:
+          'Tiap nomor diproses sendiri; nomor tidak valid / sudah diundang dilewati dan dilaporkan per nomor.',
+        security: secured,
+        request: { body: jsonBody(BatchInvitation) },
+        responses: {
+          200: json(BatchResult, 'Hasil per nomor'),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        const items = await deps.services.attendance.invitations.inviteMany(
+          c.get('session').viewer,
+          {
+            botId: b.bot_id,
+            slotId: b.slot_id,
+            recipients: b.recipients.map((r) => ({
+              phone: r.phone,
+              ...(r.name ? { name: r.name } : {}),
+            })),
+          },
+        );
+        return c.json({ items }, 200);
+      },
+    )
     .openapi(
       createRoute({
         method: 'post',

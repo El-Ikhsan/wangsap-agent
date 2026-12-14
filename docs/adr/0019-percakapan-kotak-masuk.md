@@ -14,8 +14,8 @@ Alternatif yang dipertimbangkan: tombol `wa.me` ke chat kandidat.
    dulu), isi chat seperti WhatsApp, ringkasan eskalasi, keputusan RSVP di tempat, kotak balas.
    Badge jumlah "perlu tindakan" di menu. Antrean Review mendapat tombol **Buka chat**.
 2. **Balas dari browser lewat outbox** (`kind='manual'`), terkirim dari nomor bot dan tercatat
-   `sender_kind='human'` — sama seperti recruiter membalas dari HP: asisten menahan diri
-   (`reply.human_hold_minutes`), eskalasi selesai, riwayat lengkap tersimpan. Idempoten lewat
+   `sender_kind='human'` — sama seperti recruiter membalas dari HP: AI di chat itu nonaktif sampai
+   diaktifkan lagi (tab **AI nonaktif**, tombol **Aktifkan AI**; ADR-18), eskalasi selesai, riwayat lengkap tersimpan. Idempoten lewat
    `client_id` dari UI. Isi balasan tidak dicatat di audit.
 3. **Tidak memakai `wa.me`**: membuka WhatsApp di perangkat recruiter (bisa nomor pribadi → kandidat
    melihat dua nomor, asisten tidak tahu sudah dibalas), tidak bisa untuk kontak LID, dan membuka

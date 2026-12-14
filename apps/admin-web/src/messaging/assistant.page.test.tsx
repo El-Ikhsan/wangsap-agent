@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { meFor, mockApi, renderApp } from '@/testing/render';
+import { apiError, meFor, mockApi, renderApp } from '@/testing/render';
 
 const BOT = '00000000-0000-4000-8000-00000000b0a0';
 const bots = {
@@ -35,13 +35,25 @@ const profile = {
   holding_off_hours: 'Di luar jam kerja, {{hari_kerja_berikutnya}} saya cek ya Kak.',
 };
 
+/** Pilih jam lewat popup TimePicker. */
+async function pickTime(label: string, hh: string, mm: string) {
+  await userEvent.click(screen.getByLabelText(label));
+  await userEvent.click(
+    within(await screen.findByRole('list', { name: 'Jam' })).getByRole('button', { name: hh }),
+  );
+  await userEvent.click(
+    within(screen.getByRole('list', { name: 'Menit' })).getByRole('button', { name: mm }),
+  );
+}
+
 describe('Asisten', () => {
   it('recruiter langsung mengatur botnya: profil default global, simpan jam kerja & nyalakan', async () => {
     const { calls } = mockApi({
       'GET /api/auth/me': meFor('recruiter'),
       'GET /api/channels': bots,
-      'GET /api/assistant/profile': { body: { profile, source: 'global' } },
+      'GET /api/assistant/profile': { body: { profile, source: 'global', bot_overrides: 0 } },
       'PUT /api/assistant/profile': (c) => ({ body: c.body }),
+      'PUT /api/assistant/enabled': { body: { enabled: true, bots_updated: 0 } },
       'GET /api/assistant/faq': { body: { items: [] } },
     });
     renderApp('/assistant');
@@ -53,15 +65,20 @@ describe('Asisten', () => {
       screen.getByText(/Di luar jam kerja, (besok|hari \w+) saya cek ya Kak\./),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByLabelText('Asisten membalas otomatis'));
     await userEvent.click(screen.getByRole('button', { name: 'Sab' }));
-    const end = screen.getByLabelText('Jam selesai');
-    await userEvent.clear(end);
-    await userEvent.type(end, '16:00');
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan profil' }));
+    // Saklar langsung tersimpan tanpa "Simpan profil", tanpa membawa isian yang belum disimpan.
+    await userEvent.click(screen.getByLabelText('Asisten membalas otomatis'));
     await waitFor(() => {
       const put = calls.find((c) => c.method === 'PUT');
+      expect(put?.path).toBe('/api/assistant/enabled');
       expect(put?.search).toBe(`?bot_id=${BOT}`);
+      expect(put?.body).toEqual({ enabled: true });
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(); // bot sendiri: tanpa konfirmasi
+    await pickTime('Jam selesai', '16', '00');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan profil' }));
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/assistant/profile');
       expect(put?.body).toMatchObject({
         enabled: true,
         work_days: [1, 2, 3, 4, 5, 6],
@@ -70,17 +87,70 @@ describe('Asisten', () => {
     });
   });
 
+  it('mematikan asisten langsung tersimpan; gagal → saklar kembali', async () => {
+    const { calls } = mockApi({
+      'GET /api/auth/me': meFor('recruiter'),
+      'GET /api/channels': bots,
+      'GET /api/assistant/profile': {
+        body: { profile: { ...profile, enabled: true }, source: 'bot', bot_overrides: 0 },
+      },
+      'PUT /api/assistant/enabled': apiError(500, 'internal'),
+      'GET /api/assistant/faq': { body: { items: [] } },
+    });
+    renderApp('/assistant');
+    const sw = await screen.findByLabelText('Asisten membalas otomatis');
+    expect(sw).toBeChecked();
+    await userEvent.click(sw);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ enabled: false }),
+    );
+    await waitFor(() => expect(screen.getByLabelText('Asisten membalas otomatis')).toBeChecked());
+  });
+
+  it('admin: saklar global minta konfirmasi & menyebut bot berprofil khusus', async () => {
+    const { calls } = mockApi({
+      'GET /api/auth/me': meFor('admin'),
+      'GET /api/channels': bots,
+      'GET /api/assistant/profile': {
+        body: { profile: { ...profile, enabled: true }, source: 'global', bot_overrides: 2 },
+      },
+      'PUT /api/assistant/enabled': { body: { enabled: false, bots_updated: 2 } },
+      'GET /api/assistant/faq': { body: { items: [] } },
+    });
+    renderApp('/assistant');
+    await userEvent.click(await screen.findByLabelText('Asisten membalas otomatis'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Nonaktifkan asisten untuk semua bot?')).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 bot dengan profil khusus juga ikut/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+
+    // Batal → tidak ada yang tersimpan, saklar tetap aktif.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Batal' }));
+    expect(screen.getByLabelText('Asisten membalas otomatis')).toBeChecked();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+
+    await userEvent.click(screen.getByLabelText('Asisten membalas otomatis'));
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Nonaktifkan' }),
+    );
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === 'PUT');
+      expect(put?.path).toBe('/api/assistant/enabled');
+      expect(put?.search).toBe('');
+      expect(put?.body).toEqual({ enabled: false });
+    });
+  });
+
   it('jam selesai sebelum jam mulai ditolak di form', async () => {
     const { calls } = mockApi({
       'GET /api/auth/me': meFor('recruiter'),
       'GET /api/channels': bots,
-      'GET /api/assistant/profile': { body: { profile, source: 'bot' } },
+      'GET /api/assistant/profile': { body: { profile, source: 'bot', bot_overrides: 0 } },
       'GET /api/assistant/faq': { body: { items: [] } },
     });
     renderApp('/assistant');
-    const end = await screen.findByLabelText('Jam selesai');
-    await userEvent.clear(end);
-    await userEvent.type(end, '07:00');
+    await screen.findByLabelText('Jam selesai');
+    await pickTime('Jam selesai', '07', '00');
     await userEvent.click(screen.getByRole('button', { name: 'Simpan profil' }));
     expect(await screen.findByText('Jam selesai harus setelah jam mulai')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
@@ -90,7 +160,7 @@ describe('Asisten', () => {
     const { calls } = mockApi({
       'GET /api/auth/me': meFor('recruiter'),
       'GET /api/channels': bots,
-      'GET /api/assistant/profile': { body: { profile, source: 'bot' } },
+      'GET /api/assistant/profile': { body: { profile, source: 'bot', bot_overrides: 0 } },
       'GET /api/assistant/faq': { body: { items: [] } },
       'POST /api/assistant/faq': { status: 201, body: { id: 'f1' } },
     });
@@ -109,6 +179,33 @@ describe('Asisten', () => {
         body: 'Jl. Contoh 1',
       }),
     );
+  });
+
+  it('FAQ bertopik lowongan ditandai "Diatur di form lowongan"', async () => {
+    const faq = (id: string, key: string, topic: string | null) => ({
+      id,
+      bot_id: BOT,
+      key,
+      question: null,
+      keywords: [],
+      body: 'x',
+      updated_at: '2026-12-01T00:00:00Z',
+      position_topic: topic,
+    });
+    mockApi({
+      'GET /api/auth/me': meFor('recruiter'),
+      'GET /api/channels': bots,
+      'GET /api/assistant/profile': { body: { profile, source: 'global', bot_overrides: 0 } },
+      'GET /api/assistant/faq': {
+        body: { items: [faq('f1', 'gaji', 'salary'), faq('f2', 'dress code', null)] },
+      },
+    });
+    renderApp('/assistant');
+    const gaji = (await screen.findByText('gaji')).closest('li') as HTMLElement;
+    expect(within(gaji).getByText('Diatur di form lowongan')).toBeInTheDocument();
+    expect(within(gaji).getByText(/Topik "gaji" diambil dari/)).toBeInTheDocument();
+    const dress = screen.getByText('dress code').closest('li') as HTMLElement;
+    expect(within(dress).queryByText('Diatur di form lowongan')).not.toBeInTheDocument();
   });
 
   it('supervisor tidak punya akses', async () => {

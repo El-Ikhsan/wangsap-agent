@@ -57,12 +57,54 @@ export interface SlotRow {
   positionCode: string;
   startsAt: Date;
   location: string | null;
+  /** Teks undangan slot (template dengan isian {{...}}); null = template Pengaturan. */
+  invitationText: string | null;
 }
 
-/** Posisi yang dibuka (dropdown UI). */
+/**
+ * Detail lowongan per posisi — semuanya opsional. Kolom kosong = asisten menjawab "akan
+ * diinformasikan saat interview". Urutan di sini = urutan tampil di form & prompt asisten.
+ */
+export const POSITION_DETAIL_FIELDS = [
+  'placement',
+  'salary',
+  'requirements',
+  'workingHours',
+  'benefits',
+  'jobDescription',
+  'notes',
+] as const;
+export type PositionDetailField = (typeof POSITION_DETAIL_FIELDS)[number];
+export type PositionDetails = Record<PositionDetailField, string | null>;
+
+/** Label Indonesia untuk form & prompt asisten. */
+export const POSITION_DETAIL_LABEL: Record<PositionDetailField, string> = {
+  placement: 'Penempatan',
+  salary: 'Gaji',
+  requirements: 'Syarat / kualifikasi',
+  workingHours: 'Jam & hari kerja',
+  benefits: 'Fasilitas / tunjangan',
+  jobDescription: 'Tugas / deskripsi pekerjaan',
+  notes: 'Info lain',
+};
+
+export const EMPTY_POSITION_DETAILS: PositionDetails = {
+  placement: null,
+  salary: null,
+  requirements: null,
+  workingHours: null,
+  benefits: null,
+  jobDescription: null,
+  notes: null,
+};
+
+/** Posisi = lowongan: kode & judul (slot, rekap) + status dibuka + detail untuk asisten. */
 export interface Position {
   code: string;
   title: string;
+  /** Lowongan masih menerima pelamar. */
+  isOpen: boolean;
+  details: PositionDetails;
 }
 
 /** Jumlah undangan satu slot per status RSVP (hanya bot dalam scope viewer). */

@@ -21,13 +21,23 @@ const slotQuery = (f: SlotFilter) => ({
   ...(f.position ? { position: f.position } : {}),
 });
 
-export const useSlotsQuery = (f: SlotFilter) =>
+export const useSlotsQuery = (f: SlotFilter, opts: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: ['slots', 'list', slotQuery(f)],
     queryFn: async () => (await unwrap(api.api.slots.$get({ query: slotQuery(f) }))).items,
+    ...opts,
   });
 
 export const slotDetailKey = (id: string) => ['slots', 'detail', id] as const;
+
+/** Template undangan bawaan (isi awal "Pesan undangan"). */
+export const useInvitationTemplateQuery = (opts: { enabled?: boolean } = {}) =>
+  useQuery({
+    queryKey: ['slots', 'invitation-template'],
+    queryFn: async () => (await unwrap(api.api.slots['invitation-template'].$get())).template,
+    staleTime: 5 * 60_000,
+    ...opts,
+  });
 
 export const useSlotDetailQuery = (id: string) =>
   useQuery({
@@ -38,17 +48,66 @@ export const useSlotDetailQuery = (id: string) =>
 export function useCreateSlotMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { position_code: string; starts_at: string; location?: string }) =>
+    mutationFn: (body: { position_code: string; starts_at: string; invitation_text: string }) =>
       unwrap(api.api.slots.$post({ json: body })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['slots'] }),
   });
 }
 
-export function useInviteMutation(slotId: string) {
+/** Kontak yang pernah chatting dengan bot (punya nomor) — untuk memilih tujuan undangan. */
+export interface ChatContact {
+  bot_id: string;
+  phone: string;
+  name: string;
+}
+
+export const useChatContactsQuery = (opts: { enabled?: boolean } = {}) =>
+  useQuery({
+    queryKey: ['conversations', 'contacts'],
+    queryFn: async (): Promise<ChatContact[]> =>
+      (
+        await unwrap(api.api.conversations.$get({ query: { filter: 'all', limit: '200' } }))
+      ).items.flatMap((c) =>
+        c.phone
+          ? [
+              {
+                bot_id: c.bot_id,
+                phone: c.phone,
+                name: c.contact_name ?? (c.contact_username ? `@${c.contact_username}` : c.phone),
+              },
+            ]
+          : [],
+      ),
+    staleTime: 60_000,
+    ...opts,
+  });
+
+export type InviteResult = InferResponseType<
+  (typeof api.api.invitations)['batch']['$post'],
+  200
+>['items'][number];
+
+/** Undang banyak nomor sekaligus; hasil per nomor. */
+export function useInviteManyMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { bot_id: string; phone: string; name?: string }) =>
-      unwrap(api.api.invitations.$post({ json: { ...body, slot_id: slotId } })),
+    mutationFn: async (body: {
+      slot_id: string;
+      bot_id: string;
+      recipients: { phone: string; name?: string }[];
+    }) => (await unwrap(api.api.invitations.batch.$post({ json: body }))).items,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['slots'] });
+      void qc.invalidateQueries({ queryKey: ['recap'] });
+    },
+  });
+}
+
+export function useInviteMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { slot_id: string; bot_id: string; phone: string; name?: string }) =>
+      unwrap(api.api.invitations.$post({ json: body })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['slots'] });
       void qc.invalidateQueries({ queryKey: ['recap'] });

@@ -17,6 +17,7 @@ const SlotBase = z.object({
   position_code: z.string(),
   starts_at: z.string().openapi({ format: 'date-time' }),
   location: z.string().nullable(),
+  invitation_text: z.string().nullable(),
 });
 
 const InvitationCounts = z
@@ -50,6 +51,7 @@ const slotJson = (r: SlotRow) => ({
   position_code: r.positionCode,
   starts_at: iso(r.startsAt),
   location: r.location,
+  invitation_text: r.invitationText,
 });
 
 const CreateSlot = z
@@ -59,11 +61,35 @@ const CreateSlot = z
       .datetime({ offset: true, message: 'ISO 8601 dengan zona, mis. 2026-12-01T09:00:00+07:00' })
       .openapi({ example: '2026-12-01T09:00:00+07:00' }),
     location: z.string().max(300).optional(),
+    invitation_text: z.string().max(4000).optional().openapi({
+      description:
+        'Teks undangan WhatsApp slot ini; isian {{posisi}}, {{hari_tanggal}}, {{jam}}, {{nama}} diganti saat kirim.',
+    }),
   })
   .openapi('CreateSlot');
 
 export const slotRoutes = (deps: AppDeps) =>
   newRouter()
+    .openapi(
+      createRoute({
+        method: 'get',
+        path: '/invitation-template',
+        tags: ['slots'],
+        summary: 'Template undangan bawaan untuk kolom "Pesan undangan" (invite:own/all)',
+        security: secured,
+        responses: {
+          200: json(z.object({ template: z.string() }), 'Template undangan'),
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) => {
+        const template = await deps.services.attendance.invitations.invitationTemplate(
+          c.get('session').viewer,
+        );
+        return c.json({ template }, 200);
+      },
+    )
     .openapi(
       createRoute({
         method: 'get',
@@ -170,6 +196,7 @@ export const slotRoutes = (deps: AppDeps) =>
             position: b.position_code,
             at: b.starts_at,
             ...(b.location ? { location: b.location } : {}),
+            ...(b.invitation_text ? { invitationText: b.invitation_text } : {}),
           },
         );
         return c.json({ id: slot.id }, 201);

@@ -19,10 +19,7 @@ recruiter-recap/
 │   │   │   │   └── password-prompt.ts
 │   │   │   ├── commands/
 │   │   │   │   ├── access.commands.ts
-│   │   │   │   ├── attendance.commands.ts
-│   │   │   │   ├── channels.commands.ts
-│   │   │   │   ├── dev.commands.ts
-│   │   │   │   └── settings.commands.ts
+│   │   │   │   └── dev.commands.ts
 │   │   │   └── index.ts
 │   │   ├── package.json
 │   │   ├── tsconfig.json
@@ -31,7 +28,9 @@ recruiter-recap/
 │   │   ├── src/
 │   │   │   ├── access/
 │   │   │   │   ├── auth.routes.test.ts
-│   │   │   │   └── auth.routes.ts
+│   │   │   │   ├── auth.routes.ts
+│   │   │   │   ├── users.routes.test.ts
+│   │   │   │   └── users.routes.ts
 │   │   │   ├── attendance/
 │   │   │   │   ├── invitations.routes.test.ts
 │   │   │   │   ├── invitations.routes.ts
@@ -50,6 +49,11 @@ recruiter-recap/
 │   │   │   │   ├── require-permission.middleware.ts
 │   │   │   │   ├── router.ts
 │   │   │   │   └── session.middleware.ts
+│   │   │   ├── messaging/
+│   │   │   │   ├── assistant.routes.test.ts
+│   │   │   │   ├── assistant.routes.ts
+│   │   │   │   ├── conversations.routes.test.ts
+│   │   │   │   └── conversations.routes.ts
 │   │   │   ├── recap/
 │   │   │   │   ├── recap.routes.test.ts
 │   │   │   │   └── recap.routes.ts
@@ -68,9 +72,15 @@ recruiter-recap/
 │   │   ├── src/
 │   │   │   ├── access/
 │   │   │   │   ├── auth.query.ts
+│   │   │   │   ├── change-password-dialog.component.tsx
 │   │   │   │   ├── login.page.test.tsx
 │   │   │   │   ├── login.page.tsx
-│   │   │   │   └── login.schema.ts
+│   │   │   │   ├── login.schema.ts
+│   │   │   │   ├── profile-dialog.component.tsx
+│   │   │   │   ├── user.schema.ts
+│   │   │   │   ├── users.page.test.tsx
+│   │   │   │   ├── users.page.tsx
+│   │   │   │   └── users.query.ts
 │   │   │   ├── app/
 │   │   │   │   ├── auth-guard.component.tsx
 │   │   │   │   ├── forbidden.page.tsx
@@ -85,6 +95,7 @@ recruiter-recap/
 │   │   │   │   ├── attendance.page.tsx
 │   │   │   │   ├── create-slot-dialog.component.tsx
 │   │   │   │   ├── invite-form.component.tsx
+│   │   │   │   ├── positions.page.tsx
 │   │   │   │   ├── positions.query.ts
 │   │   │   │   ├── reason-dialog.component.tsx
 │   │   │   │   ├── review-card.component.tsx
@@ -99,9 +110,13 @@ recruiter-recap/
 │   │   │   │   ├── slots.page.tsx
 │   │   │   │   └── slots.query.ts
 │   │   │   ├── channels/
+│   │   │   │   ├── bot.schema.ts
 │   │   │   │   ├── channels.page.test.tsx
 │   │   │   │   ├── channels.page.tsx
 │   │   │   │   ├── channels.query.ts
+│   │   │   │   ├── create-bot-dialog.component.tsx
+│   │   │   │   ├── link-dialog.component.tsx
+│   │   │   │   ├── link-panel.component.tsx
 │   │   │   │   ├── move-number-dialog.component.tsx
 │   │   │   │   └── move-number.schema.ts
 │   │   │   ├── components/
@@ -140,6 +155,18 @@ recruiter-recap/
 │   │   │   │   ├── notify.ts
 │   │   │   │   ├── query-client.ts
 │   │   │   │   └── utils.ts
+│   │   │   ├── messaging/
+│   │   │   │   ├── agent-profile-card.component.tsx
+│   │   │   │   ├── assistant.page.test.tsx
+│   │   │   │   ├── assistant.page.tsx
+│   │   │   │   ├── assistant.query.ts
+│   │   │   │   ├── assistant.schema.ts
+│   │   │   │   ├── conversation-list.component.tsx
+│   │   │   │   ├── conversation-thread.component.tsx
+│   │   │   │   ├── conversations.page.test.tsx
+│   │   │   │   ├── conversations.page.tsx
+│   │   │   │   ├── conversations.query.ts
+│   │   │   │   └── faq-card.component.tsx
 │   │   │   ├── recap/
 │   │   │   │   ├── overview.page.test.tsx
 │   │   │   │   ├── overview.page.tsx
@@ -205,6 +232,8 @@ recruiter-recap/
 │       │   ├── classification/
 │       │   │   ├── classifier.factory.ts
 │       │   │   └── classify-message.handler.ts
+│       │   ├── messaging/
+│       │   │   └── agent-reply.handler.ts
 │       │   └── index.ts
 │       ├── package.json
 │       ├── tsconfig.json
@@ -213,6 +242,9 @@ recruiter-recap/
 │   ├── adr/
 │   │   ├── 0015-modul-lintas-lapisan.md
 │   │   ├── 0016-admin-ui-react-vite.md
+│   │   ├── 0017-operasi-lewat-admin-ui.md
+│   │   ├── 0018-asisten-whatsapp.md
+│   │   ├── 0019-percakapan-kotak-masuk.md
 │   │   └── README.md
 │   ├── runbooks/
 │   │   ├── menjalankan-lokal.md
@@ -243,6 +275,8 @@ recruiter-recap/
 ├── packages/
 │   ├── ai/
 │   │   ├── src/
+│   │   │   ├── gemini-agent.responder.test.ts
+│   │   │   ├── gemini-agent.responder.ts
 │   │   │   ├── gemini.classifier.ts
 │   │   │   ├── index.ts
 │   │   │   └── onnx.classifier.ts
@@ -284,8 +318,15 @@ recruiter-recap/
 │   │   │   │   ├── rule.classifier.test.ts
 │   │   │   │   └── rule.classifier.ts
 │   │   │   ├── messaging/
+│   │   │   │   ├── agent-profile.constants.ts
+│   │   │   │   ├── agent-profile.rules.test.ts
+│   │   │   │   ├── agent-profile.rules.ts
+│   │   │   │   ├── agent-reply.rules.test.ts
+│   │   │   │   ├── agent-reply.rules.ts
 │   │   │   │   ├── candidate-message.templates.test.ts
 │   │   │   │   ├── candidate-message.templates.ts
+│   │   │   │   ├── inbox.rules.test.ts
+│   │   │   │   ├── inbox.rules.ts
 │   │   │   │   ├── index.ts
 │   │   │   │   ├── messaging.port.ts
 │   │   │   │   └── messaging.types.ts
@@ -315,10 +356,20 @@ recruiter-recap/
 │   │   │   │   ├── _journal.json
 │   │   │   │   ├── 0000_snapshot.json
 │   │   │   │   ├── 0001_snapshot.json
-│   │   │   │   └── 0002_snapshot.json
+│   │   │   │   ├── 0002_snapshot.json
+│   │   │   │   ├── 0003_snapshot.json
+│   │   │   │   ├── 0004_snapshot.json
+│   │   │   │   ├── 0005_snapshot.json
+│   │   │   │   ├── 0006_snapshot.json
+│   │   │   │   └── 0007_snapshot.json
 │   │   │   ├── 0000_init.sql
 │   │   │   ├── 0001_add_supervisor_role.sql
 │   │   │   ├── 0002_add_auth.sql
+│   │   │   ├── 0003_wa_accounts_qr.sql
+│   │   │   ├── 0004_agent_foundation.sql
+│   │   │   ├── 0005_agent_escalation.sql
+│   │   │   ├── 0006_outbox_read.sql
+│   │   │   ├── 0007_contact_push_name.sql
 │   │   │   └── README.md
 │   │   ├── src/
 │   │   │   ├── bin/
@@ -340,6 +391,8 @@ recruiter-recap/
 │   │   │   │   │   └── wa-auth.repository.ts
 │   │   │   │   ├── messaging/
 │   │   │   │   │   ├── conversation.repository.ts
+│   │   │   │   │   ├── faq.repository.ts
+│   │   │   │   │   ├── inbox.repository.ts
 │   │   │   │   │   ├── message.repository.ts
 │   │   │   │   │   └── outbox.repository.ts
 │   │   │   │   ├── recap/
@@ -368,7 +421,9 @@ recruiter-recap/
 │       ├── src/
 │       │   ├── access/
 │       │   │   ├── auth.service.test.ts
-│       │   │   └── auth.service.ts
+│       │   │   ├── auth.service.ts
+│       │   │   ├── users.service.test.ts
+│       │   │   └── users.service.ts
 │       │   ├── attendance/
 │       │   │   ├── inbound.service.test.ts
 │       │   │   ├── inbound.service.ts
@@ -380,7 +435,12 @@ recruiter-recap/
 │       │   │   ├── channel.service.test.ts
 │       │   │   └── channel.service.ts
 │       │   ├── messaging/
-│       │   │   └── auto-reply.service.ts
+│       │   │   ├── agent-reply.service.test.ts
+│       │   │   ├── agent-reply.service.ts
+│       │   │   ├── assistant.service.test.ts
+│       │   │   ├── assistant.service.ts
+│       │   │   ├── inbox.service.test.ts
+│       │   │   └── inbox.service.ts
 │       │   ├── recap/
 │       │   │   ├── recap.service.test.ts
 │       │   │   └── recap.service.ts

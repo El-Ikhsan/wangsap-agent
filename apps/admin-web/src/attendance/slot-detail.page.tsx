@@ -1,6 +1,8 @@
-import { ArrowLeft, ClipboardCheck, MapPin } from 'lucide-react';
+import { invitationMessage } from '@recap/core';
+import { ClipboardCheck, MapPin } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { usePermission } from '@/access/auth.query';
+import { Breadcrumbs } from '@/components/breadcrumbs.component';
 import { columnHelper, DataTable } from '@/components/data-table.component';
 import { EmptyState } from '@/components/empty-state.component';
 import { ErrorState } from '@/components/error-state.component';
@@ -11,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/format';
 import { InviteForm } from './invite-form.component';
+import { positionPath, usePositionTitle } from './positions.query';
 import { type SlotInvitation, useSlotDetailQuery } from './slots.query';
 
 const c = columnHelper<SlotInvitation>();
@@ -38,6 +41,7 @@ const columns = c.columns([
 export function SlotDetailPage() {
   const { id = '' } = useParams();
   const detail = useSlotDetailQuery(id);
+  const positionTitle = usePositionTitle();
   const canAttendance = usePermission('attendance:own', 'attendance:all');
 
   if (detail.isPending) return <LoadingState rows={5} />;
@@ -46,14 +50,15 @@ export function SlotDetailPage() {
 
   return (
     <>
-      <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
-        <Link to="/slots">
-          <ArrowLeft /> Semua slot
-        </Link>
-      </Button>
+      <Breadcrumbs
+        items={[
+          { label: 'Lowongan', to: '/positions' },
+          { label: positionTitle(slot.position_code), to: positionPath(slot.position_code) },
+          { label: formatDateTime(slot.starts_at) },
+        ]}
+      />
       <PageHeader
-        title={`Posisi ${slot.position_code} · ${formatDateTime(slot.starts_at)}`}
-        description={slot.location ?? undefined}
+        title={`Slot ${formatDateTime(slot.starts_at)}`}
         actions={
           canAttendance && (
             <Button asChild>
@@ -65,7 +70,7 @@ export function SlotDetailPage() {
         }
       />
       {slot.location && (
-        <p className="-mt-2 mb-4 flex items-center gap-1 text-sm text-muted-foreground sm:hidden">
+        <p className="-mt-2 mb-4 flex items-center gap-1 text-sm text-muted-foreground">
           <MapPin className="size-3.5" aria-hidden /> {slot.location}
         </p>
       )}
@@ -89,8 +94,25 @@ export function SlotDetailPage() {
           <CardHeader>
             <CardTitle>Undang kandidat</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="grid gap-4">
             <InviteForm slotId={slot.id} />
+            <details className="rounded-md border px-3 py-2 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Pesan yang dikirim</summary>
+              {slot.invitation_text ? (
+                <p className="mt-2 whitespace-pre-wrap rounded-md bg-emerald-50 p-3 text-emerald-950">
+                  {invitationMessage({
+                    positionTitle: positionTitle(slot.position_code),
+                    startsAt: new Date(slot.starts_at),
+                    location: slot.location,
+                    template: slot.invitation_text,
+                  })}
+                </p>
+              ) : (
+                <p className="mt-2 text-muted-foreground">
+                  Slot ini memakai template undangan di Pengaturan.
+                </p>
+              )}
+            </details>
           </CardContent>
         </Card>
       </div>

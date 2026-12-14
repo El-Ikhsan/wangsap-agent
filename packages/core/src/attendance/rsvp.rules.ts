@@ -27,6 +27,15 @@ const SYSTEM: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
   declined: [],
 };
 
+/**
+ * Kandidat belum memberi jawaban kehadiran (masih menunggu konfirmasi). Pesan yang tak bisa
+ * diklasifikasi hanya perlu dicek recruiter pada status ini — setelah kehadiran dipastikan,
+ * sapaan atau pertanyaan biasa tidak boleh memunculkan review "konfirmasi kehadiran".
+ */
+export function isAwaitingRsvp(status: RsvpStatus): boolean {
+  return status === 'invited' || status === 'no_response';
+}
+
 /** Kehadiran (attended/no_show) hanya boleh dicatat saat atau setelah jadwal dimulai. */
 export function canRecordAttendance(startsAt: Date, now: Date): boolean {
   return now.getTime() >= startsAt.getTime();

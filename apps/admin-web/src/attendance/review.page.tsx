@@ -6,7 +6,7 @@ import { LoadingState } from '@/components/loading-state.component';
 import { PageHeader } from '@/components/page-header.component';
 import { RSVP_LABEL } from '@/components/status-badge.component';
 import { ReasonDialog } from './reason-dialog.component';
-import { useReviewDecisionMutation, useReviewQuery } from './review.query';
+import { useKeepRsvpMutation, useReviewDecisionMutation, useReviewQuery } from './review.query';
 import { ReviewCard } from './review-card.component';
 
 interface Pending {
@@ -19,6 +19,7 @@ interface Pending {
 export function ReviewPage() {
   const review = useReviewQuery();
   const decide = useReviewDecisionMutation();
+  const keep = useKeepRsvpMutation();
   const [pending, setPending] = useState<Pending | null>(null);
 
   return (
@@ -39,6 +40,7 @@ export function ReviewPage() {
             <li key={item.invitation_id}>
               <ReviewCard
                 item={item}
+                onKeep={() => keep.mutate(item.invitation_id)}
                 onDecide={(to, needsReason) => {
                   if (needsReason) {
                     setPending({ invitationId: item.invitation_id, from: item.rsvp_status, to });

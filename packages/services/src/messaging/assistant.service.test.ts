@@ -58,6 +58,30 @@ describe('AssistantService: profil (per bot + default global)', () => {
     assert.equal((await a.getProfile(viewers.recA, ids.botA)).source, 'global');
   });
 
+  it('saklar global ikut mengubah profil khusus bot; saklar bot hanya bot itu', async () => {
+    const { services, ids, viewers } = inMemoryFixture();
+    const a = services.messaging.assistant;
+    const on = { ...DEFAULT_AGENT_PROFILE, enabled: true };
+    await a.saveProfile(viewers.admin, null, on);
+    await a.saveProfile(viewers.recA, ids.botA, { ...on, senderName: 'Sari' });
+    assert.equal((await a.getProfile(viewers.admin, null)).botOverrides, 1);
+    assert.equal((await a.getProfile(viewers.recA, ids.botA)).botOverrides, 0);
+
+    assert.deepEqual(await a.setEnabled(viewers.admin, null, false), { botsUpdated: 1 });
+    assert.equal((await a.getProfile(viewers.admin, null)).profile.enabled, false);
+    const botA = await a.getProfile(viewers.recA, ids.botA);
+    assert.equal(botA.profile.enabled, false);
+    assert.equal(botA.profile.senderName, 'Sari'); // isian lain tetap
+
+    // Saklar bot yang memakai global → jadi profil khusus bot, global tidak berubah.
+    await a.setEnabled(viewers.recB, ids.botB, true);
+    const botB = await a.getProfile(viewers.recB, ids.botB);
+    assert.equal(botB.source, 'bot');
+    assert.equal(botB.profile.enabled, true);
+    assert.equal((await a.getProfile(viewers.admin, null)).profile.enabled, false);
+    await assert.rejects(a.setEnabled(viewers.recA, null, true), PermissionDeniedError);
+  });
+
   it('profil tidak valid → ValidationError', async () => {
     const { services, ids, viewers } = inMemoryFixture();
     await assert.rejects(

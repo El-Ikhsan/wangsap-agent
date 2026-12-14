@@ -5,9 +5,15 @@ import type {
   MessageStore,
   SavedInbound,
 } from '@recap/core';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import type { Db } from '../../client';
 import { contacts, conversations, messages, waAccounts } from '../../schema';
+
+/** Username WhatsApp tanpa "@" dan spasi; null bila kosong. */
+function cleanUsername(u: string | null | undefined): string | null {
+  const v = u?.trim().replace(/^@+/, '').slice(0, 60);
+  return v || null;
+}
 
 export class MessageRepository implements MessageStore {
   constructor(private readonly db: Db) {}
@@ -27,13 +33,17 @@ export class MessageRepository implements MessageStore {
       if (!account) throw new Error(`wa_account ${e.waAccountId} tidak ditemukan`);
 
       const contact = await resolveContact(tx, identity);
-      // Nama profil WhatsApp mengisi kontak yang belum bernama (nama dari recruiter tidak ditimpa).
-      const pushName = e.fromMe ? null : e.pushName?.trim().slice(0, 100);
-      if (pushName)
+      // Nama profil WhatsApp & username disimpan terpisah dari nama tersimpan (`name`).
+      const pushName = e.fromMe ? null : e.pushName?.trim().slice(0, 100) || null;
+      const username = cleanUsername(e.username);
+      if (pushName || username)
         await tx
           .update(contacts)
-          .set({ name: pushName })
-          .where(and(eq(contacts.id, contact!.id), isNull(contacts.name)));
+          .set({
+            ...(pushName ? { waName: pushName } : {}),
+            ...(username ? { waUsername: username } : {}),
+          })
+          .where(eq(contacts.id, contact!.id));
 
       const [conv] = await tx
         .insert(conversations)
@@ -77,11 +87,55 @@ export class MessageRepository implements MessageStore {
     });
   }
 
+  /**
+   * Status kirim pesan. Status 'read' untuk pesan MASUK hanya datang dari receipt "read-self"
+   * (recruiter membuka chat di HP / WhatsApp lain) — read receipt asisten dicatat lewat
+   * `OutboxRepository.markInboundRead`, bukan di sini. Maka chat yang dibaca di HP juga
+   * dianggap sudah dilihat di Admin UI (notif hilang).
+   */
   async updateDelivery(e: AckEvent) {
-    await this.db
-      .update(messages)
-      .set({ deliveryStatus: e.status })
-      .where(and(eq(messages.waAccountId, e.waAccountId), eq(messages.waMessageId, e.waMessageId)));
+    await this.db.execute(sql`
+      with prev as (
+        select id, conversation_id, direction, delivery_status as old
+          from messages
+         where wa_account_id = ${e.waAccountId}::uuid and wa_message_id = ${e.waMessageId}
+      ), upd as (
+        update messages m set delivery_status = ${e.status}
+          from prev where m.id = prev.id
+        returning prev.conversation_id, prev.direction, prev.old
+      )
+      update conversations c set recruiter_seen_at = greatest(c.recruiter_seen_at, now())
+        from upd
+       where c.id = upd.conversation_id and upd.direction = 'in'
+         and ${e.status} = 'read' and upd.old is distinct from 'read'`);
+  }
+
+  async updateSavedContacts(
+    items: {
+      phoneE164: string | null;
+      lid: string | null;
+      savedName: string | null;
+      username: string | null;
+    }[],
+  ) {
+    for (const it of items) {
+      const name = it.savedName?.trim().slice(0, 100) || null;
+      const username = cleanUsername(it.username);
+      if (!name && !username) continue;
+      if (!it.phoneE164 && !it.lid) continue;
+      await this.db
+        .update(contacts)
+        .set({
+          ...(name ? { name } : {}),
+          ...(username ? { waUsername: username } : {}),
+        })
+        .where(
+          or(
+            it.phoneE164 ? eq(contacts.phoneE164, it.phoneE164) : undefined,
+            it.lid ? eq(contacts.waLid, it.lid) : undefined,
+          ),
+        );
+    }
   }
 
   async getForClassification(messageId: string): Promise<MessageForClassification | null> {

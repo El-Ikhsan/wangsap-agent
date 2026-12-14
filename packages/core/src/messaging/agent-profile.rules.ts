@@ -35,6 +35,23 @@ export function isWorkingTime(
 }
 
 /**
+ * `since` dan `now` berada di rentang luar jam kerja yang sama (malam/hari libur yang sama,
+ * belum ada jam kerja di antaranya). Dicek per 15 menit; lebih dari 4 hari → false.
+ */
+export function sameOffHoursPeriod(
+  p: Pick<AgentProfile, 'workDays' | 'workStart' | 'workEnd'>,
+  since: Date,
+  now: Date,
+): boolean {
+  const step = 15 * 60_000;
+  if (now.getTime() < since.getTime() || now.getTime() - since.getTime() > 4 * 86_400_000)
+    return false;
+  for (let t = since.getTime(); t < now.getTime(); t += step)
+    if (isWorkingTime(p, new Date(t))) return false;
+  return !isWorkingTime(p, now);
+}
+
+/**
  * Kapan recruiter bisa menindaklanjuti, untuk teks "di luar jam kerja":
  * "nanti" (hari kerja ini, sebelum jam mulai), "besok", atau nama hari ("Senin").
  */

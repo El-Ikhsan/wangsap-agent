@@ -5,9 +5,19 @@ import { recruiters } from './access.schema';
 import { bots } from './channels.schema';
 import { contacts, messages } from './messaging.schema';
 
+/** Posisi = lowongan. Detail opsional dipakai asisten (kosong → "diinformasikan saat interview"). */
 export const positions = pgTable('positions', {
   code: text('code').primaryKey(), // 'A', 'B', ...
   title: text('title').notNull(),
+  isOpen: boolean('is_open').notNull().default(true),
+  placement: text('placement'),
+  salary: text('salary'),
+  requirements: text('requirements'),
+  workingHours: text('working_hours'),
+  benefits: text('benefits'),
+  jobDescription: text('job_description'),
+  notes: text('notes'),
+  updatedAt: tstz('updated_at').notNull().defaultNow(),
 });
 
 export const interviewSlots = pgTable(
@@ -19,6 +29,11 @@ export const interviewSlots = pgTable(
       .references(() => positions.code),
     startsAt: tstz('starts_at').notNull(),
     location: text('location'),
+    /**
+     * Teks undangan WhatsApp slot ini (alamat & link Maps ditulis langsung di sini); isian
+     * {{posisi}}/{{hari_tanggal}}/{{jam}}/{{nama}} diganti saat kirim. Null = template Pengaturan.
+     */
+    invitationText: text('invitation_text'),
     notes: text('notes'),
     createdBy: uuid('created_by').references(() => recruiters.id),
     createdAt: createdAt(),

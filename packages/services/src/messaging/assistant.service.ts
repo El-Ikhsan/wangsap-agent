@@ -46,7 +46,23 @@ export function createAssistantService(
       const p = v === undefined ? null : parseAgentProfile(v);
       return p?.ok ? p.value : null;
     };
-    return { global: pick(null), bot: botId ? pick(botId) : null };
+    // Profil khusus bot yang tersimpan (untuk saklar global yang berlaku ke semua bot).
+    const overrides = rows.flatMap((r) => {
+      if (r.botId === null) return [];
+      const p = parseAgentProfile(r.value);
+      return p.ok ? [{ botId: r.botId, profile: p.value }] : [];
+    });
+    return { global: pick(null), bot: botId ? pick(botId) : null, overrides };
+  }
+
+  async function store(viewer: Viewer, botId: string | null, value: AgentProfile) {
+    await deps.settings.set({
+      key: KEY,
+      value,
+      actorId: viewer.recruiterId,
+      source: ctx.source,
+      ...(botId ? { botId } : {}),
+    });
   }
 
   function cleanFaq(o: {
@@ -79,25 +95,38 @@ export function createAssistantService(
     async getProfile(
       viewer: Viewer,
       botId: string | null,
-    ): Promise<{ profile: AgentProfile; source: ProfileSource }> {
+    ): Promise<{ profile: AgentProfile; source: ProfileSource; botOverrides: number }> {
       await assertScope(viewer, botId);
-      const { global, bot } = await storedProfiles(botId);
-      if (bot) return { profile: bot, source: 'bot' };
-      if (global) return { profile: global, source: 'global' };
-      return { profile: DEFAULT_AGENT_PROFILE, source: 'default' };
+      const { global, bot, overrides } = await storedProfiles(botId);
+      // Jumlah bot berprofil khusus hanya relevan (dan hanya boleh dilihat) di cakupan global.
+      const botOverrides = botId === null ? overrides.length : 0;
+      if (bot) return { profile: bot, source: 'bot', botOverrides };
+      if (global) return { profile: global, source: 'global', botOverrides };
+      return { profile: DEFAULT_AGENT_PROFILE, source: 'default', botOverrides };
+    },
+
+    /**
+     * Saklar aktif/nonaktif, langsung tersimpan tanpa mengubah isian profil lain.
+     *  - bot: profil efektif bot (khusus/global/bawaan) disimpan sebagai profil khusus bot;
+     *  - global: default global DAN semua profil khusus bot ikut diubah (UI meminta konfirmasi).
+     * Mengembalikan jumlah profil khusus bot yang ikut diubah.
+     */
+    async setEnabled(viewer: Viewer, botId: string | null, enabled: boolean) {
+      await assertScope(viewer, botId);
+      const { global, bot, overrides } = await storedProfiles(botId);
+      const base = (botId ? bot : null) ?? global ?? DEFAULT_AGENT_PROFILE;
+      await store(viewer, botId, { ...base, enabled });
+      if (botId !== null) return { botsUpdated: 0 };
+      const changed = overrides.filter((o) => o.profile.enabled !== enabled);
+      for (const o of changed) await store(viewer, o.botId, { ...o.profile, enabled });
+      return { botsUpdated: changed.length };
     },
 
     async saveProfile(viewer: Viewer, botId: string | null, value: unknown) {
       await assertScope(viewer, botId);
       const parsed = parseAgentProfile(value);
       if (!parsed.ok) throw new ValidationError(parsed.error);
-      await deps.settings.set({
-        key: KEY,
-        value: parsed.value,
-        actorId: viewer.recruiterId,
-        source: ctx.source,
-        ...(botId ? { botId } : {}),
-      });
+      await store(viewer, botId, parsed.value);
       return parsed.value;
     },
 

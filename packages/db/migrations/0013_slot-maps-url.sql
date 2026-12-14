@@ -1,0 +1,1 @@
+ALTER TABLE "interview_slots" ADD COLUMN "maps_url" text;

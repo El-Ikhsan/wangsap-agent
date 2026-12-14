@@ -166,27 +166,28 @@ browser** (gateway menyimpan QR terbaru di DB; bot baru dijalankan otomatis dala
 restart). Akun dev dari `db:seed` (`admin@example.com`, `sari@example.com`) belum punya password —
 atur dari menu Pengguna, atau dengan CLI darurat `bun run admin user:set-password --email …`.
 
-| Menu                                                                                                        | Route                   | Izin                                |
-| ----------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------- |
-| Ringkasan                                                                                                   | `/`                     | `recap:own` / `recap:all`           |
-| Rekap (+ Export CSV: `export:all`)                                                                          | `/recap`                | `recap:own` / `recap:all`           |
-| Antrean Review                                                                                              | `/review`               | `review:own` / `review:all`         |
-| Jadwal & Undangan                                                                                           | `/slots`, `/slots/:id`  | `invite:own` / `invite:all`         |
-| Kehadiran hari-H                                                                                            | `/slots/:id/attendance` | `attendance:own` / `attendance:all` |
-| Nomor WhatsApp (tambah bot, tautkan ulang, pindah nomor: `channel:manage`; scan QR: admin atau pemilik bot) | `/channels`             | `health:own` / `health:all`         |
-| Percakapan (semua chat, eskalasi asisten, balas dari browser, tandai selesai, "tidak merespons >24 jam")    | `/conversations`        | `review:own` / `review:all`         |
-| Asisten (profil, jam kerja, pesan tunggu, FAQ — global oleh admin, per bot oleh pemiliknya)                 | `/assistant`            | `invite:own` / `invite:all`         |
-| Pengguna (tambah, role, password, keluarkan sesi)                                                           | `/users`                | `users:manage`                      |
-| Pengaturan (+ posisi)                                                                                       | `/settings`             | `settings:manage`                   |
-| Ganti password sendiri (tombol di header)                                                                   | —                       | semua                               |
+| Menu                                                                                                        | Route                            | Izin                                |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------- |
+| Ringkasan                                                                                                   | `/`                              | `recap:own` / `recap:all`           |
+| Lowongan: daftar → halaman lowongan (buat slot, tab Jadwal/Kandidat/Info, rekap; Export CSV: `export:all`)  | `/positions`, `/positions/:code` | `recap:*` / `invite:*`              |
+| Antrean Review                                                                                              | `/review`                        | `review:own` / `review:all`         |
+| Slot & undang kandidat (dibuka dari halaman lowongan)                                                       | `/slots/:id`                     | `invite:own` / `invite:all`         |
+| Kehadiran hari-H                                                                                            | `/slots/:id/attendance`          | `attendance:own` / `attendance:all` |
+| Nomor WhatsApp (tambah bot, tautkan ulang, pindah nomor: `channel:manage`; scan QR: admin atau pemilik bot) | `/channels`                      | `health:own` / `health:all`         |
+| Percakapan (semua chat, eskalasi asisten, balas dari browser, tandai selesai, "tidak merespons >24 jam")    | `/conversations`                 | `review:own` / `review:all`         |
+| Asisten (profil, jam kerja, pesan tunggu, FAQ — global oleh admin, per bot oleh pemiliknya)                 | `/assistant`                     | `invite:own` / `invite:all`         |
+| Pengguna (tambah, role, password, keluarkan sesi)                                                           | `/users`                         | `users:manage`                      |
+| Pengaturan                                                                                                  | `/settings`                      | `settings:manage`                   |
+| Ganti password sendiri (tombol di header)                                                                   | —                                | semua                               |
 
 Production: Caddy menyajikan build SPA (`infra/docker/caddy.Dockerfile`); isi `.env.production` dari
 `.env.production.example`.
 
 ### Mencoba alur lengkap
 
-Di Admin UI: **Jadwal & Undangan** → Buat slot → buka slot → undang nomor kandidat uji. Balas dari HP
-kandidat uji: "siap kak" → menu **Rekap**: status `confirmed`.
+Di Admin UI: **Lowongan** → Buat lowongan (admin) → di halaman lowongan: Buat slot → otomatis ke halaman
+slot → undang nomor kandidat uji. Balas dari HP kandidat uji: "siap kak" → halaman lowongan, tab
+**Kandidat**: status `confirmed`. URL lama `/recap` & `/slots` dialihkan ke `/positions`.
 
 Rekap via Claude Desktop: tambahkan MCP server remote `http://localhost:3100/mcp`
 dengan header `Authorization: Bearer dev-token-admin`.

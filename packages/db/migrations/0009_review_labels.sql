@@ -1,0 +1,2 @@
+ALTER TABLE "conversations" ADD COLUMN "escalated_off_hours" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "conversations" ADD COLUMN "recruiter_seen_at" timestamp with time zone;

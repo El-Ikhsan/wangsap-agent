@@ -1,5 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import type { AgentProfile, FaqEntry } from '@recap/core';
+import { type AgentProfile, type FaqEntry, faqPositionTopic } from '@recap/core';
 import type { AppDeps } from '../http/context.types';
 import {
   errors,
@@ -29,8 +29,24 @@ const Profile = z
   .openapi('AgentProfile');
 
 const ProfileResponse = z
-  .object({ profile: Profile, source: z.enum(['bot', 'global', 'default']) })
+  .object({
+    profile: Profile,
+    source: z.enum(['bot', 'global', 'default']),
+    bot_overrides: z.number().int().openapi({
+      description: 'Jumlah bot berprofil khusus (hanya di cakupan global; selain itu 0)',
+    }),
+  })
   .openapi('AgentProfileResponse');
+
+const EnabledBody = z.object({ enabled: z.boolean() }).openapi('AgentEnabledBody');
+const EnabledResponse = z
+  .object({
+    enabled: z.boolean(),
+    bots_updated: z.number().int().openapi({
+      description: 'Profil khusus bot yang ikut diubah (saklar global)',
+    }),
+  })
+  .openapi('AgentEnabledResponse');
 
 const Scope = z.object({
   bot_id: UuidParam.optional().openapi({ description: 'Kosong = default global (admin)' }),
@@ -45,6 +61,10 @@ const Faq = z
     keywords: z.array(z.string()),
     body: z.string(),
     updated_at: z.string(),
+    position_topic: z.string().nullable().openapi({
+      description:
+        'Topik lowongan (salary, placement, …) bila FAQ ini membahas hal yang diatur di form lowongan — FAQ ini tidak dipakai asisten selama ada data lowongan.',
+    }),
   })
   .openapi('Faq');
 
@@ -89,6 +109,7 @@ const faqToApi = (f: FaqEntry): z.infer<typeof Faq> => ({
   keywords: f.keywords,
   body: f.body,
   updated_at: iso(f.updatedAt),
+  position_topic: faqPositionTopic(f),
 });
 
 const base = { tags: ['assistant'], security: secured };
@@ -110,7 +131,26 @@ export const assistantRoutes = (deps: AppDeps) => {
       async (c) => {
         const { bot_id } = c.req.valid('query');
         const r = await svc.getProfile(c.get('session').viewer, bot_id ?? null);
-        return c.json({ profile: toApi(r.profile), source: r.source }, 200);
+        return c.json(
+          { profile: toApi(r.profile), source: r.source, bot_overrides: r.botOverrides },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        ...base,
+        method: 'put',
+        path: '/enabled',
+        summary: 'Aktif/nonaktifkan asisten (global ikut mengubah semua profil khusus bot)',
+        request: { query: Scope, body: jsonBody(EnabledBody) },
+        responses: { 200: json(EnabledResponse, 'Status asisten disimpan'), ...err },
+      }),
+      async (c) => {
+        const { bot_id } = c.req.valid('query');
+        const { enabled } = c.req.valid('json');
+        const r = await svc.setEnabled(c.get('session').viewer, bot_id ?? null, enabled);
+        return c.json({ enabled, bots_updated: r.botsUpdated }, 200);
       },
     )
     .openapi(

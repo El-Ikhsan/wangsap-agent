@@ -8,6 +8,7 @@ import {
   SENDER_KINDS,
 } from '@recap/core';
 import {
+  boolean,
   check,
   index,
   integer,
@@ -27,7 +28,12 @@ export const contacts = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     phoneE164: text('phone_e164').unique(), // null jika hanya LID yang diketahui
     waLid: text('wa_lid').unique(),
+    /** Nama TERSIMPAN: diisi recruiter saat mengundang atau disimpan di HP nomor bot. */
     name: text('name'),
+    /** Nama profil WhatsApp (pushName) — sering asal; hanya konteks asisten, bukan judul chat. */
+    waName: text('wa_name'),
+    /** Username WhatsApp (tanpa @), bila WhatsApp menyertakannya. */
+    waUsername: text('wa_username'),
     createdAt: createdAt(),
   },
   () => [check('contacts_check', ddl('phone_e164 is not null or wa_lid is not null'))],
@@ -47,6 +53,16 @@ export const conversations = pgTable(
     escalatedReason: text('escalated_reason'),
     /** Awal eskalasi yang sedang menunggu recruiter (pesan tunggu dikirim sekali per eskalasi). */
     escalatedAt: tstz('escalated_at'),
+    /** Eskalasi diteruskan di luar jam kerja (kandidat dibalas otomatis "di luar jam kerja"). */
+    escalatedOffHours: boolean('escalated_off_hours').notNull().default(false),
+    /** Terakhir recruiter membuka chat ini di Admin UI — untuk notif review "belum dilihat". */
+    recruiterSeenAt: tstz('recruiter_seen_at'),
+    /** AI dimatikan manual dari dashboard untuk chat ini. */
+    agentPausedAt: tstz('agent_paused_at'),
+    /** AI diaktifkan lagi — balasan recruiter sebelum waktu ini tidak lagi menonaktifkan AI. */
+    agentResumedAt: tstz('agent_resumed_at'),
+    /** Recruiter meminta AI langsung membalas pesan kandidat yang menunggu (diambil worker). */
+    agentReplyRequestedAt: tstz('agent_reply_requested_at'),
     lastInboundAt: tstz('last_inbound_at'),
     lastOutboundAt: tstz('last_outbound_at'),
   },

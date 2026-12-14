@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildTestApp, get, IDS } from '../testing/test-app';
+import { buildTestApp, get, IDS, send } from '../testing/test-app';
 
 type SlotInvitations = {
   slot: { id: string };
@@ -60,6 +60,23 @@ describe('slot & posisi', () => {
       get(cookie),
     );
     assert.deepEqual(((await other.json()) as { items: unknown[] }).items, []);
+  });
+
+  it('POST /slots: recruiter membuat slot (201, audit); supervisor 403; jam tanpa zona 400', async () => {
+    const { app, login, log } = await buildTestApp();
+    const body = { position_code: 'A', starts_at: '2030-01-02T09:00:00+07:00', location: 'Lobby' };
+    const sup = await login('sup@x.test');
+    assert.equal((await app.request('/api/slots', send('POST', sup.cookie, body))).status, 403);
+    const { cookie } = await login('a@x.test');
+    const res = await app.request('/api/slots', send('POST', cookie, body));
+    assert.equal(res.status, 201);
+    assert.ok(((await res.json()) as { id: string }).id);
+    assert.ok(log.audits.some((a) => a.source === 'ui' && a.action.startsWith('slot')));
+    const bad = await app.request(
+      '/api/slots',
+      send('POST', cookie, { ...body, starts_at: 'besok jam 9' }),
+    );
+    assert.equal(bad.status, 400);
   });
 
   it('GET /positions untuk supervisor juga (dropdown rekap)', async () => {

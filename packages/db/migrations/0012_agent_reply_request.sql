@@ -1,0 +1,1 @@
+ALTER TABLE "conversations" ADD COLUMN "agent_reply_requested_at" timestamp with time zone;

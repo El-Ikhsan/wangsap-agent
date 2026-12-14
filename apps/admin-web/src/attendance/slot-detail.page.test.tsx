@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiError, meFor, mockApi, renderApp } from '@/testing/render';
+import { meFor, mockApi, renderApp } from '@/testing/render';
 
 const SLOT = '00000000-0000-4000-8000-000000005107';
 const BOT = '00000000-0000-4000-8000-00000000b0a0';
@@ -40,78 +40,109 @@ const handlers = () => ({
 });
 
 const form = () => screen.getByRole('form', { name: 'Undang kandidat' });
+const numbers = () => within(form()).getByLabelText('Nomor kandidat');
+const chips = () =>
+  within(within(form()).getByRole('list', { name: 'Nomor tujuan' }))
+    .queryAllByRole('listitem')
+    .map((li) => li.textContent);
 
-async function chooseBot() {
-  await userEvent.click(within(form()).getByLabelText('Bot pengirim'));
-  await userEvent.click(await screen.findByRole('option', { name: /Bot A/ }));
-}
-
-describe('Undang kandidat', () => {
-  it('nomor tidak valid → pesan di form, tanpa request', async () => {
+describe('Undang banyak nomor', () => {
+  it('bot satu-satunya terpilih otomatis; koma → chip; nomor salah tetap di kolom', async () => {
     const { calls } = mockApi(handlers());
     renderApp(`/slots/${SLOT}`);
     await screen.findByText('Belum ada kandidat diundang');
-    await chooseBot();
-    await userEvent.type(within(form()).getByLabelText('Nomor HP kandidat'), '12ab');
-    await userEvent.click(within(form()).getByRole('button', { name: /Undang/ }));
-    expect(await within(form()).findByText(/Nomor HP tidak valid/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(form()).getByLabelText('Bot pengirim')).toHaveTextContent('Bot A'),
+    );
+
+    await userEvent.type(numbers(), '0857-1234-5678, 12ab, 0812 0000 0001,');
+    expect(chips()).toEqual(['+6285712345678', '+6281200000001']);
+    expect(within(form()).getByRole('alert')).toHaveTextContent('Nomor tidak valid: 12ab');
+    expect(numbers()).toHaveValue('12ab, ');
+
+    // Satu nomor tanpa koma: Enter langsung memasukkannya (bukan mengirim form).
+    await userEvent.clear(numbers());
+    await userEvent.type(numbers(), '081300000002{Enter}');
+    expect(chips()).toHaveLength(3);
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await userEvent.click(within(form()).getByRole('button', { name: 'Hapus +6285712345678' }));
+    expect(chips()).toEqual(['+6281200000001', '+6281300000002']);
+    // Backspace di kolom kosong menghapus chip terakhir.
+    await userEvent.type(numbers(), '{Backspace}');
+    expect(chips()).toEqual(['+6281200000001']);
   });
 
-  it('menampilkan hasil normalisasi sebelum kirim; sukses → toast antrean', async () => {
-    const { calls } = mockApi({
-      ...handlers(),
-      'POST /api/invitations': { status: 201, body: { invitation_id: 'x' } },
-    });
-    renderApp(`/slots/${SLOT}`);
-    await screen.findByText('Belum ada kandidat diundang');
-    await chooseBot();
-    await userEvent.type(within(form()).getByLabelText('Nomor HP kandidat'), '0857-1234-5678');
-    expect(within(form()).getByText('Akan dikirim ke +6285712345678')).toBeInTheDocument();
-    await userEvent.type(within(form()).getByLabelText('Nama (opsional)'), 'Rina');
-    await userEvent.click(within(form()).getByRole('button', { name: /Undang/ }));
-    expect(await screen.findByText('Undangan masuk antrean pengiriman')).toBeInTheDocument();
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
-      bot_id: BOT,
-      phone: '0857-1234-5678',
-      name: 'Rina',
-      slot_id: SLOT,
-    });
-  });
-
-  it('error validasi server ditampilkan di field', async () => {
+  it('pilih dari chat WhatsApp bot (centang = masuk daftar, dengan nama)', async () => {
     mockApi({
       ...handlers(),
-      'POST /api/invitations': {
-        status: 400,
+      'GET /api/conversations': {
         body: {
-          error: {
-            code: 'validation',
-            message: 'input tidak valid',
-            details: [{ field: 'phone', message: 'nomor ditolak server' }],
-          },
+          items: [
+            { bot_id: BOT, phone: '+6285700000001', contact_name: 'Rina', contact_username: null },
+            { bot_id: BOT, phone: null, contact_name: 'Hanya LID', contact_username: null },
+            {
+              bot_id: 'bot-lain',
+              phone: '+6285700000009',
+              contact_name: 'Bot lain',
+              contact_username: null,
+            },
+          ],
         },
       },
     });
     renderApp(`/slots/${SLOT}`);
     await screen.findByText('Belum ada kandidat diundang');
-    await chooseBot();
-    await userEvent.type(within(form()).getByLabelText('Nomor HP kandidat'), '081234567890');
-    await userEvent.click(within(form()).getByRole('button', { name: /Undang/ }));
-    expect(await within(form()).findByText('nomor ditolak server')).toBeInTheDocument();
+    await userEvent.click(within(form()).getByRole('button', { name: /Pilih dari chat/ }));
+    const list = await screen.findByRole('list', { name: 'Chat WhatsApp' });
+    await within(list).findByText('Rina');
+    expect(within(list).queryByText('Hanya LID')).not.toBeInTheDocument();
+    expect(within(list).queryByText('Bot lain')).not.toBeInTheDocument();
+    await userEvent.click(within(list).getByRole('button', { name: /Rina/ }));
+    expect(within(list).getByRole('button', { name: /Rina/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(chips()).toEqual(['+6285700000001· Rina']);
   });
 
-  it('409 → kandidat sudah diundang', async () => {
-    mockApi({ ...handlers(), 'POST /api/invitations': apiError(409, 'conflict') });
+  it('kosong → pesan di form tanpa request; kirim → hasil per nomor, yang gagal tetap', async () => {
+    const { calls } = mockApi({
+      ...handlers(),
+      'POST /api/invitations/batch': {
+        body: {
+          items: [
+            { phone: '+6285712345678', status: 'invited' },
+            { phone: '+6281200000001', status: 'already_invited' },
+            { phone: '+6281300000002', status: 'failed' },
+          ],
+        },
+      },
+    });
     renderApp(`/slots/${SLOT}`);
     await screen.findByText('Belum ada kandidat diundang');
-    await chooseBot();
-    await userEvent.type(within(form()).getByLabelText('Nomor HP kandidat'), '081234567890');
-    await userEvent.click(within(form()).getByRole('button', { name: /Undang/ }));
+    await userEvent.click(within(form()).getByRole('button', { name: /^Undang/ }));
+    expect(await within(form()).findByText('Tambahkan minimal satu nomor')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+
+    await userEvent.type(numbers(), '085712345678,081200000001,081300000002,');
+    await userEvent.click(within(form()).getByRole('button', { name: 'Undang 3 nomor' }));
     await waitFor(() =>
-      expect(
-        within(form()).getByText('Kandidat ini sudah diundang ke slot ini'),
-      ).toBeInTheDocument(),
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+        slot_id: SLOT,
+        bot_id: BOT,
+        recipients: [
+          { phone: '+6285712345678' },
+          { phone: '+6281200000001' },
+          { phone: '+6281300000002' },
+        ],
+      }),
     );
+    expect(
+      await screen.findByText(
+        '1 undangan masuk antrean pengiriman · 1 sudah pernah diundang ke slot ini · 1 gagal',
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(chips()).toEqual(['+6281300000002']));
   });
 });

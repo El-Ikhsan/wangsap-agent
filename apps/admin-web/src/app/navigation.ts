@@ -1,8 +1,7 @@
 import type { Permission } from '@recap/core';
 import {
   Bot,
-  CalendarClock,
-  ClipboardList,
+  BriefcaseBusiness,
   LayoutDashboard,
   type LucideIcon,
   MessageSquareWarning,
@@ -28,7 +27,13 @@ export const NAV = {
     icon: LayoutDashboard,
     any: ['recap:own', 'recap:all'],
   },
-  recap: { to: '/recap', label: 'Rekap', icon: ClipboardList, any: ['recap:own', 'recap:all'] },
+  /** Alur rekrutmen: lowongan → slot → undangan → rekap (ala konsol cloud). */
+  positions: {
+    to: '/positions',
+    label: 'Lowongan',
+    icon: BriefcaseBusiness,
+    any: ['recap:own', 'recap:all', 'invite:own', 'invite:all'],
+  },
   conversations: {
     to: '/conversations',
     label: 'Percakapan',
@@ -40,12 +45,6 @@ export const NAV = {
     label: 'Antrean Review',
     icon: MessageSquareWarning,
     any: ['review:own', 'review:all'],
-  },
-  slots: {
-    to: '/slots',
-    label: 'Jadwal & Undangan',
-    icon: CalendarClock,
-    any: ['invite:own', 'invite:all'],
   },
   channels: {
     to: '/channels',
@@ -59,3 +58,6 @@ export const NAV = {
 } as const satisfies Record<string, NavItem>;
 
 export const NAV_ITEMS: readonly NavItem[] = Object.values(NAV);
+
+/** Izin halaman slot (detail & undang) — tidak tampil sebagai menu, dibuka dari lowongan. */
+export const SLOT_ACCESS = ['invite:own', 'invite:all'] as const satisfies readonly Permission[];

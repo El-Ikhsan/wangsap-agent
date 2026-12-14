@@ -33,10 +33,11 @@ export const useRecapCountsQuery = (
     ...opts,
   });
 
-export const useRecapDetailsQuery = (f: RecapFilter) =>
+export const useRecapDetailsQuery = (f: RecapFilter, opts: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: ['recap', 'details', recapQuery(f)],
     queryFn: async () => (await unwrap(api.api.recap.details.$get({ query: recapQuery(f) }))).items,
+    ...opts,
   });
 
 /** URL unduhan CSV (same-origin; cookie sesi ikut terkirim). Mengikuti filter aktif. */

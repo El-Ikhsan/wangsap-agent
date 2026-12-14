@@ -20,17 +20,34 @@ kabari" / "di luar jam kerja, besok saya cek") agar kandidat tetap merasa diharg
 4. **Alur** (worker): pesan masuk → klasifikasi RSVP seperti biasa → job `agent-reply` 8 detik
    kemudian (pesan beruntun digabung: hanya pesan terakhir yang diproses) → `AgentReplyService`:
    - asisten mati → tidak membalas; pertanyaan dicatat sebagai eskalasi;
-   - recruiter membalas manual < `reply.human_hold_minutes` → dengan LLM, asisten hanya menjawab
-     yang pasti dari profil/FAQ/jadwal (status "recruiter aktif" di konteks); yang perlu recruiter
-     dicatat diam-diam tanpa pesan tunggu dan chat tidak dibuka. Tanpa LLM → diam. Gateway
-     membatalkan balasan asisten yang keduluan balasan recruiter (`outbox.status='cancelled'`);
+   - _(Revisi 2026-12-07, menggantikan `reply.human_hold_minutes`)_ **AI nonaktif per chat**:
+     begitu recruiter membalas manual (dashboard atau langsung dari WhatsApp) sesudah kandidat
+     menulis, atau mematikannya dari dashboard, asisten diam total di chat itu — tidak membalas,
+     tidak membuka chat; pertanyaan hanya ditandai review — sampai tombol **Aktifkan AI** ditekan
+     atau otomatis sesudah `agent.auto_resume_hours` jam (bawaan 6, per bot; 0 = hanya manual)
+     tanpa balasan manual baru (`conversations.agent_paused_at` / `agent_resumed_at`, awal nonaktif
+     di `_agent-paused.ts`, aturan `agentPauseState`). Bila pesan terakhir dari kandidat, recruiter
+     bisa memilih **Aktifkan & balas pesan terakhir**: admin-api mengisi
+     `conversations.agent_reply_requested_at`, worker mengambilnya (±3 detik) dan menjalankan job
+     asisten untuk pesan kandidat terakhir. Aktif otomatis tidak membalas pesan lama. Gateway
+     tetap membatalkan balasan asisten yang keduluan balasan recruiter (`outbox.status='cancelled'`);
    - LLM ON → `AgentResponder` (Gemini) memutuskan `reply | escalate | none`;
      LLM OFF / gagal → kata kunci FAQ, pertanyaan lain → eskalasi, selain itu diam;
-   - eskalasi → `conversations.state='escalated'` + ringkasan; **pesan tunggu dikirim sekali** per
-     eskalasi (sampai ada balasan recruiter sesudah `escalated_at`).
-     Dengan LLM, bila eskalasi masih menunggu dan kandidat menagih/bertanya lagi, asisten mengirim
-     kalimat menenangkan yang bervariasi (status eskalasi ikut di konteks); alasan baru ditambahkan
-     ke `escalated_reason`. Tanpa LLM pesan tunggu tetap sekali per eskalasi.
+   - eskalasi (= **review** untuk recruiter) → `conversations.state='escalated'` + ringkasan.
+     _(Revisi 2026-12-07)_ **Jam kerja: asisten diam** — tidak ada pesan tunggu ("dicek dulu"),
+     chat tidak dibuka (tetap belum dibaca di HP recruiter); label Admin UI "Review · belum dibalas".
+     **Di luar jam kerja:** kandidat dibalas pesan "di luar jam kerja" (`holdingOffHours`, sekali per
+     eskalasi; dengan LLM boleh kalimat menenangkan bervariasi bila kandidat menagih) dan
+     `escalated_off_hours=true` → label "Review · di luar jam kerja". Alasan baru ditambahkan ke
+     `escalated_reason`.
+   - Notif ala WhatsApp: `conversations.recruiter_seen_at` diisi saat chat dibuka di Admin UI
+     (`POST /api/conversations/{id}/seen`); review dengan pesan/eskalasi sesudahnya = "belum dilihat"
+     (`isUnseenReview`) → badge hijau di menu, titik/jumlah hijau di daftar, "(n)" di judul tab, toast.
+     Chat yang dibuka recruiter di HP ikut dianggap dilihat: receipt "read-self" (pasif, tanpa pesan
+     keluar) untuk pesan masuk → `recruiter_seen_at`. Membuka chat di web TIDAK mengirim read receipt.
+     Balasan recruiter (dari web maupun langsung dari WhatsApp di HP, `sender_kind='human'`) juga
+     dihitung "sudah dilihat", dan otomatis menutup label review eskalasi (eskalasi menunggu =
+     belum ada balasan manusia sesudah `escalated_at`).
    - Semua balasan lewat `outbox` (`kind='agent'`) dengan jeda 10–60 detik seperti orang mengetik.
    - Seperti orang: chat **dibuka dulu** — item outbox `kind='read'` 3–15 detik sesudah diproses
      (read receipt untuk pesan masuk yang belum dibaca, `messages.delivery_status='read'`), lalu

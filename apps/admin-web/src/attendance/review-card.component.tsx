@@ -1,11 +1,15 @@
 import { decideRsvpTransition, type RsvpStatus } from '@recap/core';
-import { CalendarClock, MessageSquareQuote, MessagesSquare } from 'lucide-react';
+import { CalendarClock, Check, MessageSquareQuote, MessagesSquare } from 'lucide-react';
 import { Link } from 'react-router';
 import { RSVP_LABEL, StatusBadge } from '@/components/status-badge.component';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/format';
+import { usePositionTitle } from './positions.query';
 import type { ReviewItem } from './review.query';
+
+/** Aksi "status sekarang sudah benar" — review selesai tanpa mengubah status. */
+export const KEEP_LABEL = 'Status sudah benar';
 
 /** Aksi keputusan review (target status RSVP). */
 export const REVIEW_ACTIONS = [
@@ -34,8 +38,11 @@ export function ReviewCard(props: {
   item: ReviewItem;
   disabled?: boolean;
   onDecide: (to: RsvpStatus, needsReason: boolean) => void;
+  /** Status sekarang sudah benar → review selesai tanpa mengubah status. */
+  onKeep: () => void;
 }) {
   const { item } = props;
+  const positionTitle = usePositionTitle();
   return (
     <Card className="gap-3">
       <CardHeader className="gap-1">
@@ -48,7 +55,7 @@ export function ReviewCard(props: {
         </div>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <CalendarClock className="size-4 shrink-0" aria-hidden />
-          Posisi {item.position_code} · {formatDateTime(item.starts_at)}
+          {positionTitle(item.position_code)} · {formatDateTime(item.starts_at)}
         </p>
       </CardHeader>
       <CardContent>
@@ -69,7 +76,15 @@ export function ReviewCard(props: {
           </Button>
         )}
       </CardContent>
-      <CardFooter className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <CardFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Button
+          variant="secondary"
+          className="h-11 whitespace-normal"
+          disabled={props.disabled}
+          onClick={props.onKeep}
+        >
+          <Check aria-hidden /> {KEEP_LABEL}
+        </Button>
         {REVIEW_ACTIONS.map((a) => {
           const rule = actionRule(item.rsvp_status, a.to);
           return (

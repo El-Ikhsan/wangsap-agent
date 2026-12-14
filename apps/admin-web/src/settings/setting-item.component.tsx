@@ -3,7 +3,7 @@ import type { Bot } from '@/channels/channels.query';
 import { ConfirmDialog } from '@/components/confirm-dialog.component';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -109,7 +109,7 @@ function SettingControl(props: {
           step={meta.step}
           value={draft}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-err` : `${id}-range`}
+          aria-describedby={error ? `${id}-err` : undefined}
           onChange={(e) => setDraft(e.target.value)}
         />
         {meta.unit && <span className="text-sm text-muted-foreground">{meta.unit}</span>}
@@ -122,13 +122,9 @@ function SettingControl(props: {
           Simpan
         </Button>
       </div>
-      {error ? (
+      {error && (
         <p id={`${id}-err`} role="alert" className="text-xs text-destructive">
           {error}
-        </p>
-      ) : (
-        <p id={`${id}-range`} className="text-xs text-muted-foreground">
-          Rentang {meta.min}–{meta.max}
         </p>
       )}
     </form>
@@ -153,7 +149,8 @@ export function SettingItem(props: {
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
+        {/* Penjelasan hanya sebagai tooltip agar kartu tetap ringkas. */}
+        <CardTitle className="flex flex-wrap items-center gap-2" title={meta.help}>
           {meta.label}
           {!global && (
             <Badge variant="secondary" className="font-normal">
@@ -161,7 +158,6 @@ export function SettingItem(props: {
             </Badge>
           )}
         </CardTitle>
-        <CardDescription>{meta.help}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <SettingControl

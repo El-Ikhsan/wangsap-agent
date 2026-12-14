@@ -14,10 +14,23 @@ export interface InboundEvent {
   fromMe: boolean;
   type: 'text' | 'image' | 'document' | 'audio' | 'location' | 'sticker' | 'other';
   text: string | null;
-  /** Nama profil WhatsApp pengirim (hanya pesan masuk); dipakai bila kontak belum bernama. */
+  /** Nama profil WhatsApp pengirim (hanya pesan masuk) — sering tidak relevan, bukan judul chat. */
   pushName?: string | null;
+  /** Username WhatsApp (@…) lawan bicara, bila WhatsApp menyertakannya. */
+  username?: string | null;
   timestamp: Date;
   raw: unknown;
+}
+
+/**
+ * Kontak dari buku alamat nomor bot (sinkron WhatsApp): nama yang DISIMPAN di HP bot
+ * dan/atau username WhatsApp. Hanya memperbarui kontak yang sudah ada.
+ */
+export interface ContactEvent {
+  waAccountId: Uuid;
+  jids: string[];
+  savedName: string | null;
+  username: string | null;
 }
 
 export interface AckEvent {

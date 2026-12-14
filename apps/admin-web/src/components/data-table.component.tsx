@@ -32,6 +32,8 @@ export function DataTable<T extends RowData>(props: {
   data: T[];
   caption?: string;
   getRowId?: (row: T, index: number) => string;
+  /** Teks saat tidak ada baris (setelah filter). */
+  empty?: string;
 }) {
   const table = useTable<DataTableFeatures, T>({
     features: dataTableFeatures,
@@ -56,6 +58,16 @@ export function DataTable<T extends RowData>(props: {
           ))}
         </TableHeader>
         <TableBody>
+          {table.getRowModel().rows.length === 0 && props.empty && (
+            <TableRow>
+              <TableCell
+                colSpan={props.columns.length}
+                className="py-8 text-center text-muted-foreground"
+              >
+                {props.empty}
+              </TableCell>
+            </TableRow>
+          )}
           {table.getRowModel().rows.map((row) => (
             <TableRow key={row.id}>
               {row.getAllCells().map((cell) => (

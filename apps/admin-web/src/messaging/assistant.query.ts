@@ -29,6 +29,16 @@ export function useSaveAgentProfileMutation(scope: Scope) {
   });
 }
 
+/** Saklar aktif/nonaktif (langsung tersimpan). Global ikut mengubah profil khusus semua bot. */
+export function useSetAgentEnabledMutation(scope: Scope) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      unwrap(api.api.assistant.enabled.$put({ query: q(scope), json: { enabled } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['assistant', 'profile'] }),
+  });
+}
+
 export function useResetAgentProfileMutation(botId: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -101,4 +101,27 @@ export const reviewRoutes = (deps: AppDeps) =>
         });
         return c.json({ ok: true as const }, 200);
       },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/{invitationId}/keep',
+        tags: ['review'],
+        summary: 'Status RSVP sudah benar — selesaikan review tanpa mengubah status',
+        security: secured,
+        request: { params: z.object({ invitationId: UuidParam }) },
+        responses: {
+          200: json(OkSchema, 'Review selesai'),
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+        },
+      }),
+      async (c) => {
+        await deps.services.attendance.invitations.keepRsvp(
+          c.get('session').viewer,
+          c.req.valid('param').invitationId,
+        );
+        return c.json({ ok: true as const }, 200);
+      },
     );

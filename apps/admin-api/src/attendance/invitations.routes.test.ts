@@ -21,6 +21,39 @@ describe('undangan & kehadiran', () => {
     );
   });
 
+  it('undang banyak nomor: hasil per nomor; bot orang lain → 403', async () => {
+    const { app, login } = await buildTestApp();
+    const { cookie } = await login('a@x.test');
+    const body = (bot: string) => ({
+      bot_id: bot,
+      slot_id: '00000000-0000-4000-8000-000000005107',
+      recipients: [{ phone: '085712345678' }, { phone: 'abc' }, { phone: '0857 1234 5678' }],
+    });
+    assert.equal(
+      (await app.request('/api/invitations/batch', send('POST', cookie, body(IDS.botB)))).status,
+      403,
+    );
+    const res = await app.request('/api/invitations/batch', send('POST', cookie, body(IDS.botA)));
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      ((await res.json()) as { items: { status: string }[] }).items.map((i) => i.status),
+      ['invited', 'invalid', 'already_invited'],
+    );
+  });
+
+  it('review "status sudah benar": recruiter lain 403, pemilik 200 + audit rsvp:keep', async () => {
+    const { app, login, log } = await buildTestApp();
+    const other = await login('b@x.test');
+    assert.equal(
+      (await app.request(`/api/review/${IDS.invA}/keep`, send('POST', other.cookie, {}))).status,
+      403,
+    );
+    const { cookie } = await login('a@x.test');
+    const res = await app.request(`/api/review/${IDS.invA}/keep`, send('POST', cookie, {}));
+    assert.equal(res.status, 200);
+    assert.ok(log.audits.some((a) => a.action === 'rsvp:keep'));
+  });
+
   it('aksi tulis lain tercatat di audit dengan source ui', async () => {
     const { app, login, log } = await buildTestApp();
     const { cookie } = await login('a@x.test');

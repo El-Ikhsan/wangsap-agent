@@ -6,11 +6,33 @@ import {
   isWorkingTime,
   nextWorkingLabel,
   parseAgentProfile,
+  sameOffHoursPeriod,
 } from './agent-profile.rules';
 
 // 2026-12-02 = Rabu. WIB = UTC+7.
 const wib = (iso: string) => new Date(`${iso}+07:00`);
 const p = DEFAULT_AGENT_PROFILE; // Senin–Jumat 08:00–17:00
+
+describe('rentang luar jam kerja yang sama', () => {
+  it('Rabu 20:00 → Kamis 06:00 sama; Rabu 16:00/20:00 → Kamis 09:00 tidak; Jumat malam → Minggu sama', () => {
+    assert.equal(
+      sameOffHoursPeriod(p, wib('2026-12-02T20:00:00'), wib('2026-12-03T06:00:00')),
+      true,
+    );
+    assert.equal(
+      sameOffHoursPeriod(p, wib('2026-12-02T16:00:00'), wib('2026-12-02T20:00:00')),
+      false,
+    );
+    assert.equal(
+      sameOffHoursPeriod(p, wib('2026-12-02T20:00:00'), wib('2026-12-03T20:00:00')),
+      false,
+    );
+    assert.equal(
+      sameOffHoursPeriod(p, wib('2026-12-04T19:00:00'), wib('2026-12-06T21:00:00')),
+      true,
+    );
+  });
+});
 
 describe('jam kerja (WIB)', () => {
   it('Rabu 09:00 jam kerja; 17:00 sudah tutup; 07:59 belum buka', () => {

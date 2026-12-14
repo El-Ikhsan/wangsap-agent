@@ -1,7 +1,8 @@
 import { canRecordAttendance } from '@recap/core';
-import { ArrowLeft, Check, Search, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
+import { Breadcrumbs } from '@/components/breadcrumbs.component';
 import { EmptyState } from '@/components/empty-state.component';
 import { ErrorState } from '@/components/error-state.component';
 import { LoadingState } from '@/components/loading-state.component';
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { formatDateTime, formatTime } from '@/lib/format';
 import { notifyError, notifySuccess } from '@/lib/notify';
 import { cn } from '@/lib/utils';
+import { positionPath, usePositionTitle } from './positions.query';
 import { type SlotInvitation, useAttendanceMutation, useSlotDetailQuery } from './slots.query';
 
 /** Jam sekarang, diperbarui tiap 30 detik (tombol aktif tepat saat jadwal dimulai). */
@@ -85,6 +87,7 @@ function AttendanceRow(props: {
 export function AttendancePage() {
   const { id = '' } = useParams();
   const detail = useSlotDetailQuery(id);
+  const positionTitle = usePositionTitle();
   const mark = useAttendanceMutation(id);
   const now = useNow();
   const [q, setQ] = useState('');
@@ -98,14 +101,17 @@ export function AttendancePage() {
 
   return (
     <>
-      <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
-        <Link to={`/slots/${slot.id}`}>
-          <ArrowLeft /> Detail slot
-        </Link>
-      </Button>
+      <Breadcrumbs
+        items={[
+          { label: 'Lowongan', to: '/positions' },
+          { label: positionTitle(slot.position_code), to: positionPath(slot.position_code) },
+          { label: formatDateTime(slot.starts_at), to: `/slots/${slot.id}` },
+          { label: 'Kehadiran' },
+        ]}
+      />
       <PageHeader
         title="Kehadiran hari-H"
-        description={`Posisi ${slot.position_code} · ${formatDateTime(slot.starts_at)} · ${done}/${items.length} tercatat`}
+        description={`${positionTitle(slot.position_code)} · ${formatDateTime(slot.starts_at)} · ${done}/${items.length} tercatat`}
       />
       {!enabled && (
         <p role="status" className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
