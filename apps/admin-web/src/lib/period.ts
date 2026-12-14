@@ -40,3 +40,38 @@ export function usePeriod() {
 /** Query string periode untuk link antarhalaman (mis. ke detail lowongan). */
 export const periodSearch = (p: Period) =>
   `?${new URLSearchParams({ date_from: p.date_from, date_to: p.date_to })}`;
+
+const ymParts = (ym: string) => [Number(ym.slice(0, 4)), Number(ym.slice(5, 7))] as const;
+
+/** "YYYY-MM" → periode satu bulan penuh (tanggal 1 s/d tanggal terakhir). */
+export function monthPeriod(ym: string): Period {
+  const [y, m] = ymParts(ym);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { date_from: `${ym}-01`, date_to: `${ym}-${String(last).padStart(2, '0')}` };
+}
+
+/** "YYYY-MM" bila periode tepat satu bulan penuh, selain itu null. */
+export function periodMonth(p: Period): string | null {
+  const ym = p.date_from.slice(0, 7);
+  const full = monthPeriod(ym);
+  return full.date_from === p.date_from && full.date_to === p.date_to ? ym : null;
+}
+
+/** Geser "YYYY-MM" sebanyak n bulan. */
+export function addMonths(ym: string, n: number): string {
+  const [y, m] = ymParts(ym);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+const monthFmt = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'UTC',
+  month: 'long',
+  year: 'numeric',
+});
+
+/** "2026-12" → "Desember 2026". */
+export function formatMonth(ym: string): string {
+  const [y, m] = ymParts(ym);
+  return monthFmt.format(new Date(Date.UTC(y, m - 1, 15)));
+}

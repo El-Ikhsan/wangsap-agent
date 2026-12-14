@@ -1,0 +1,2 @@
+ALTER TABLE "invitations" DROP CONSTRAINT "invitations_rsvp_status_check";--> statement-breakpoint
+ALTER TABLE "invitations" ADD CONSTRAINT "invitations_rsvp_status_check" CHECK (rsvp_status in ('invited', 'confirmed', 'declined', 'reschedule_requested', 'no_response', 'rescheduled'));

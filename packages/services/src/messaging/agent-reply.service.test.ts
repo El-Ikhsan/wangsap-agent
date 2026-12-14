@@ -31,6 +31,7 @@ function setup(o: {
   pendingEscalation?: AgentConversation['pendingEscalation'];
   positions?: Position[];
   noInvitation?: boolean;
+  invitationNeedsReview?: boolean;
 }) {
   const sent: OutboxEntry[] = [];
   const reads: OutboxEntry[] = [];
@@ -51,7 +52,7 @@ function setup(o: {
           startsAt: new Date('2026-12-03T02:00:00Z'),
           location: 'Jl. Contoh 1',
           rsvpStatus: 'confirmed',
-          needsReview: false,
+          needsReview: o.invitationNeedsReview ?? false,
         },
     pendingEscalation: o.pendingEscalation ?? null,
   };
@@ -424,5 +425,42 @@ describe('AgentReplyService', () => {
       reason: 'tanya nama PT',
       offHours: true,
     });
+  });
+});
+
+describe('AgentReplyService — chat yang masih direview', () => {
+  const thanks = async () =>
+    ({ action: 'reply', text: 'Baik, terima kasih atas konfirmasinya.' }) as const;
+
+  it('klasifikasi menandai review (meralat penolakan) → tidak membalas, diteruskan', async () => {
+    const { svc, job, sent, reads, escalations } = setup({ llm: true, respond: thanks });
+    const out = await svc.handle({ ...job, needsReview: true });
+    assert.equal(out.kind, 'escalated');
+    assert.deepEqual(sent, []);
+    assert.deepEqual(reads, []); // jam kerja: chat tidak dibuka
+    assert.deepEqual(escalations, ['perubahan kehadiran perlu dicek recruiter']);
+  });
+
+  it('undangan masih ditandai review → tidak membalas', async () => {
+    const { svc, job, sent } = setup({ llm: true, respond: thanks, invitationNeedsReview: true });
+    assert.equal((await svc.handle(job)).kind, 'escalated');
+    assert.deepEqual(sent, []);
+  });
+
+  it('eskalasi belum dijawab recruiter → tidak membalas pertanyaan baru', async () => {
+    const { svc, job, sent, escalations } = setup({
+      llm: true,
+      respond: async () => ({ action: 'reply', text: 'Lokasinya di Jl. Contoh 1 ya' }),
+      pendingEscalation: { since: WORK, reason: 'tanya gaji', offHours: false },
+    });
+    assert.equal((await svc.handle(job)).kind, 'escalated');
+    assert.deepEqual(sent, []);
+    assert.deepEqual(escalations, ['kandidat menunggu — chat masih direview']);
+  });
+
+  it('recruiter sendiri meminta AI membalas → tetap membalas', async () => {
+    const { svc, job, sent } = setup({ llm: true, respond: thanks, invitationNeedsReview: true });
+    assert.equal((await svc.handle({ ...job, requestedByRecruiter: true })).kind, 'replied');
+    assert.equal(sent.length, 1);
   });
 });

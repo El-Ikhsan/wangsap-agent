@@ -12,7 +12,7 @@ const bots = {
         name: 'Bot Rina',
         owner_id: 'r1',
         owner_name: 'Rina',
-        phone_masked: '+62812****0001',
+        phone: '+62812000000001',
         status: 'active',
         last_connected_at: null,
         last_error: null,

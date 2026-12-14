@@ -10,9 +10,6 @@ const LoginPage = lazy(() => import('@/access/login.page').then((m) => ({ defaul
 const AttendancePage = lazy(() =>
   import('@/attendance/attendance.page').then((m) => ({ default: m.AttendancePage })),
 );
-const ReviewPage = lazy(() =>
-  import('@/attendance/review.page').then((m) => ({ default: m.ReviewPage })),
-);
 const SlotDetailPage = lazy(() =>
   import('@/attendance/slot-detail.page').then((m) => ({ default: m.SlotDetailPage })),
 );
@@ -71,7 +68,8 @@ export const routes: RouteObject[] = [
         path: 'conversations/:id',
         element: guarded(NAV.conversations, <ConversationsPage />),
       },
-      { path: 'review', element: guarded(NAV.review, <ReviewPage />) },
+      // Antrean Review digabung ke Percakapan (tab "Perlu tindakan").
+      { path: 'review', element: <Navigate to="/conversations" replace /> },
       {
         path: 'slots/:id',
         element: (

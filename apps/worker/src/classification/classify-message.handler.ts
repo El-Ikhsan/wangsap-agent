@@ -41,6 +41,7 @@ export function classifyMessageHandler(deps: {
       botId: job.botId,
       messageId: msg.id,
       isQuestion,
+      ...(outcome.kind === 'needs_review' ? { needsReview: true } : {}),
     });
   };
 }

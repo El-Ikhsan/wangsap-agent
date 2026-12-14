@@ -100,6 +100,21 @@ export class OutboxRepository implements OutboxStore {
     await this.db.update(outbox).set({ status: 'cancelled' }).where(eq(outbox.id, id));
   }
 
+  async inboundSince(conversationId: string, since: Date): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, conversationId),
+          eq(messages.direction, 'in'),
+          gt(messages.ts, since),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
+
   async humanReplySince(conversationId: string, since: Date): Promise<boolean> {
     const [row] = await this.db
       .select({ id: messages.id })

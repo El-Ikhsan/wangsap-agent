@@ -9,13 +9,15 @@ import {
   CheckCheck,
   ChevronDown,
   Clock,
+  History,
   SendHorizontal,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { usePermission } from '@/access/auth.query';
 import { ReasonDialog } from '@/attendance/reason-dialog.component';
-import { useReviewDecisionMutation } from '@/attendance/review.query';
-import { actionRule, REVIEW_ACTIONS } from '@/attendance/review-card.component';
+import { RescheduleDialog, type RescheduleTarget } from '@/attendance/reschedule-dialog.component';
+import { actionRule, REVIEW_ACTIONS, useReviewDecisionMutation } from '@/attendance/review.query';
 import { ErrorState } from '@/components/error-state.component';
 import { LoadingState } from '@/components/loading-state.component';
 import { RSVP_LABEL, StatusBadge } from '@/components/status-badge.component';
@@ -141,34 +143,92 @@ function Messages(props: { messages: ChatMessage[] }) {
   );
 }
 
+/** Toleransi sama dengan backend: sampai 12 jam setelah jadwal masih dianggap undangan berjalan. */
+const ACTIVE_GRACE_MS = 12 * 3600_000;
+
 /**
- * Undangan kandidat, satu baris per undangan. Bila perlu dicek, status RSVP bisa diubah lewat
- * menu "Ubah status"; status yang sudah benar cukup ditutup dengan tombol "Selesai".
+ * Undangan yang ditampilkan di kepala chat: yang sedang berjalan (jadwal terdekat yang belum lewat
+ * & belum dijadwalkan ulang); bila tidak ada, yang terbaru. Sisanya (undangan lama, mis. status
+ * "Konfirmasi hadir" dari interview sebelumnya) disembunyikan di "Undangan lain".
  */
-function Invitations(props: { items: ConversationDetail['invitations'] }) {
+export function splitInvitations<T extends { rsvp_status: string; starts_at: string }>(
+  items: readonly T[],
+  now: number,
+): { current: T | undefined; others: T[] } {
+  const at = (i: T) => new Date(i.starts_at).getTime();
+  const live = items.filter((i) => i.rsvp_status !== 'rescheduled');
+  const upcoming = live.filter((i) => at(i) >= now - ACTIVE_GRACE_MS).sort((a, b) => at(a) - at(b));
+  const latest = [...(live.length ? live : items)].sort((a, b) => at(b) - at(a));
+  const current = upcoming[0] ?? latest[0];
+  return { current, others: items.filter((i) => i !== current) };
+}
+
+/**
+ * Undangan kandidat di kepala chat — satu baris rapi per undangan: info (terpotong "…" bila
+ * panjang) · status · [Ubah jadwal] [Status ▾] [Riwayat]. Hanya undangan berjalan yang tampil;
+ * undangan lama dibuka lewat tombol riwayat. Undangan yang sudah dijadwalkan ulang tanpa aksi.
+ */
+function Invitations(props: { items: ConversationDetail['invitations']; candidateName: string }) {
   const decide = useReviewDecisionMutation();
+  const canInvite = usePermission('invite:own', 'invite:all');
   const [pending, setPending] = useState<{ id: string; from: string; to: RsvpStatus } | null>(null);
-  if (props.items.length === 0) return null;
-  return (
-    <section aria-label="Undangan" className="grid gap-1 border-b bg-background px-4 py-2">
-      {props.items.slice(0, 2).map((inv) => (
-        <div key={inv.invitation_id} className="flex min-h-8 items-center gap-2 text-sm">
-          <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 truncate">
-            {inv.position_title ?? `Posisi ${inv.position_code}`}
-            <span className="text-muted-foreground"> · {formatDateTime(inv.starts_at)}</span>
-          </span>
-          <StatusBadge kind="rsvp" status={inv.rsvp_status} />
-          {inv.needs_review && (
+  const [reschedule, setReschedule] = useState<RescheduleTarget | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const { current, others } = splitInvitations(props.items, Date.now());
+  if (!current) return null;
+
+  const row = (inv: ConversationDetail['invitations'][number], isCurrent: boolean) => {
+    const closed = inv.rsvp_status === 'rescheduled';
+    const title = inv.position_title ?? `Posisi ${inv.position_code}`;
+    const when = formatDateTime(inv.starts_at);
+    const target: RescheduleTarget = {
+      invitationId: inv.invitation_id,
+      positionCode: inv.position_code,
+      positionTitle: title,
+      startsAt: inv.starts_at,
+      candidateName: props.candidateName,
+    };
+    return (
+      <div
+        key={inv.invitation_id}
+        className={cn(
+          'flex min-h-8 min-w-0 items-center gap-2 text-sm',
+          !isCurrent && 'text-muted-foreground',
+        )}
+      >
+        <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <p className="min-w-0 flex-1 truncate" title={`${title} · ${when}`}>
+          <span className={cn(isCurrent && 'font-medium')}>{title}</span>
+          <span className="text-muted-foreground"> · {when}</span>
+        </p>
+        <StatusBadge kind="rsvp" status={inv.rsvp_status} />
+        <div className="flex shrink-0 items-center gap-1">
+          {!closed && canInvite && (
+            <Button
+              size="sm"
+              variant={inv.rsvp_status === 'reschedule_requested' ? 'default' : 'outline'}
+              className="h-7 px-2"
+              aria-label="Ubah jadwal"
+              title="Ubah jadwal / pindah lowongan"
+              onClick={() => setReschedule(target)}
+            >
+              <CalendarClock aria-hidden />
+              <span className="hidden lg:inline">Ubah jadwal</span>
+            </Button>
+          )}
+          {!closed && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="ml-auto h-7 px-2 text-muted-foreground"
+                  variant="outline"
+                  className="h-7 px-2"
+                  aria-label="Ubah status"
+                  title="Ubah status"
                   disabled={decide.isPending}
                 >
-                  Ubah status <ChevronDown aria-hidden />
+                  <span className="hidden lg:inline">Status</span>
+                  <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -191,18 +251,42 @@ function Invitations(props: { items: ConversationDetail['invitations'] }) {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {isCurrent && others.length > 0 && (
+            <Button
+              size="sm"
+              variant={showAll ? 'secondary' : 'ghost'}
+              className="h-7 gap-1 px-2 text-muted-foreground"
+              aria-label={`Undangan lain (${others.length})`}
+              aria-expanded={showAll}
+              title={showAll ? 'Sembunyikan undangan lama' : 'Lihat undangan lama'}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              <History aria-hidden />
+              <span className="tabular-nums">{others.length}</span>
+            </Button>
+          )}
         </div>
-      ))}
+      </div>
+    );
+  };
+
+  return (
+    <section aria-label="Undangan" className="grid gap-1 border-b bg-background px-4 py-2">
+      {row(current, true)}
+      {showAll && others.length > 0 && (
+        <div className="grid gap-1 border-l-2 pl-2">{others.map((inv) => row(inv, false))}</div>
+      )}
       <ReasonDialog
         open={pending !== null}
         title={pending ? `Ubah ke "${RSVP_LABEL[pending.to].label}"?` : ''}
-        description="Perubahan ini di luar alur normal. Tuliskan alasannya — tercatat di riwayat."
+        description="Di luar alur normal — tulis alasannya (tercatat di riwayat)."
         onCancel={() => setPending(null)}
         onSubmit={(reason) => {
           if (pending) decide.mutate({ invitationId: pending.id, to: pending.to, reason });
           setPending(null);
         }}
       />
+      <RescheduleDialog target={reschedule} onOpenChange={(o) => !o && setReschedule(null)} />
     </section>
   );
 }
@@ -292,12 +376,13 @@ function AgentToggle(props: {
 function ActionBar(props: { id: string; c: ConversationDetail['conversation'] }) {
   const { c } = props;
   const resolve = useResolveMutation(props.id);
+  const [expanded, setExpanded] = useState(false);
   if (!needsAction(c) || !c.review) return null;
   const what = c.escalation ? c.escalation.reason || 'Diteruskan asisten' : null;
   return (
     <div
       role="status"
-      className="flex items-center gap-2 border-b bg-amber-50/60 px-4 py-1.5 text-sm dark:bg-amber-950/40"
+      className="flex items-start gap-2 border-b bg-amber-50/60 px-4 py-1.5 text-sm dark:bg-amber-950/40"
     >
       <div className="grid min-w-0 flex-1">
         <p className="truncate">
@@ -306,15 +391,33 @@ function ActionBar(props: { id: string; c: ConversationDetail['conversation'] })
             <span className="text-muted-foreground"> · {formatDateTime(c.escalation.since)}</span>
           )}
         </p>
-        <p className="truncate text-xs text-muted-foreground" title={what ?? undefined}>
-          {what ? `${what} — ` : ''}
-          {REVIEW_HINT[c.review]}
-        </p>
+        {/* Ringkasan asisten bisa panjang: satu baris "…" (rapi), klik untuk baca lengkap. */}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          title={expanded ? 'Ringkas' : 'Lihat lengkap'}
+          className="flex min-w-0 items-start gap-1 text-left text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <span
+            className={cn(
+              'min-w-0 flex-1',
+              expanded ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'truncate',
+            )}
+          >
+            {what ? `${what} — ` : ''}
+            {REVIEW_HINT[c.review]}
+          </span>
+          <ChevronDown
+            className={cn('mt-px size-3.5 shrink-0', expanded && 'rotate-180')}
+            aria-hidden
+          />
+        </button>
       </div>
       <Button
         size="sm"
         variant="outline"
-        className="h-7"
+        className="h-7 shrink-0"
         disabled={resolve.isPending}
         onClick={() =>
           resolve.mutate(undefined, {
@@ -419,7 +522,7 @@ export function ConversationThread(props: { id: string; showBot: boolean }) {
         />
       </header>
       <ActionBar id={props.id} c={c} />
-      <Invitations items={invitations} />
+      <Invitations items={invitations} candidateName={displayName(c)} />
       <Messages messages={messages} />
       <Composer id={props.id} />
     </div>

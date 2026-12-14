@@ -15,13 +15,13 @@ describe('channels', () => {
 });
 
 describe('GET /api/channels', () => {
-  it('recruiter hanya melihat bot miliknya; admin semua; nomor tersamar', async () => {
+  it('recruiter hanya melihat bot miliknya; admin semua; nomor lengkap', async () => {
     const { app, login } = await buildTestApp();
     const list = async (email: string) => {
       const { cookie } = await login(email);
       const res = await app.request('/api/channels', get(cookie));
       assert.equal(res.status, 200);
-      return ((await res.json()) as { items: { id: string; phone_masked: string }[] }).items;
+      return ((await res.json()) as { items: { id: string; phone: string }[] }).items;
     };
     assert.deepEqual(
       (await list('a@x.test')).map((b) => b.id),
@@ -32,7 +32,7 @@ describe('GET /api/channels', () => {
       all.map((b) => b.id),
       [IDS.botA, IDS.botB],
     );
-    assert.ok(all.every((b) => b.phone_masked.includes('****')));
+    assert.ok(all.every((b) => b.phone.startsWith('+62') && !b.phone.includes('*')));
   });
 });
 
@@ -69,9 +69,9 @@ describe('bot baru & penautan WhatsApp', () => {
     const own = await link('a@x.test', IDS.botA);
     assert.equal(own.status, 200);
     assert.equal(own.headers.get('cache-control'), 'no-store');
-    const body = (await own.json()) as { link: { qr: string; phone_masked: string } };
+    const body = (await own.json()) as { link: { qr: string; phone: string } };
     assert.equal(body.link.qr, 'QR-DATA');
-    assert.ok(body.link.phone_masked.includes('****'));
+    assert.ok(body.link.phone.startsWith('+62') && !body.link.phone.includes('*'));
     assert.equal((await link('admin@x.test', IDS.botB)).status, 200);
     assert.equal((await link('a@x.test', IDS.botB)).status, 403);
     assert.equal((await link('sup@x.test', IDS.botA)).status, 403);

@@ -23,12 +23,13 @@ export const useInboxQuery = (filter: InboxFilter) =>
     refetchInterval: LIST_POLL_MS,
   });
 
-export const useInboxSummaryQuery = () =>
+export const useInboxSummaryQuery = (opts: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: ['conversations', 'summary'],
     queryFn: () => unwrap(api.api.conversations.summary.$get()),
     // Dipakai notif "review belum dilihat" di seluruh halaman → cukup sering.
     refetchInterval: 15_000,
+    ...opts,
   });
 
 export const useConversationQuery = (id: string) =>
@@ -75,11 +76,7 @@ export function useResolveMutation(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(api.api.conversations[':id'].resolve.$post({ param: { id } })),
-    // Selesai juga menutup review undangan kandidat ini → antrean review ikut diperbarui.
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['review'] });
-      return refreshInbox(qc);
-    },
+    onSettled: () => refreshInbox(qc),
   });
 }
 

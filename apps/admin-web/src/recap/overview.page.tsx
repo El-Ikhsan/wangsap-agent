@@ -1,7 +1,6 @@
 import { ChevronRight, MessageSquareWarning, Smartphone } from 'lucide-react';
 import { Link } from 'react-router';
 import { usePermission } from '@/access/auth.query';
-import { REVIEW_LIMIT, useReviewQuery } from '@/attendance/review.query';
 import { useBotHealthQuery } from '@/channels/channels.query';
 import { ErrorState } from '@/components/error-state.component';
 import { PageHeader } from '@/components/page-header.component';
@@ -10,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { addDays, formatYmd, jakartaYmd } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useInboxSummaryQuery } from '@/messaging/conversations.query';
 import { type RecapCount, useRecapCountsQuery } from './recap.query';
 
 /** Muat ulang tiap 60 detik — TanStack Query hanya menjalankannya saat tab aktif. */
@@ -61,34 +61,32 @@ function DayCard(props: { title: string; date: string; items: readonly RecapCoun
   );
 }
 
+/** Chat yang perlu tindakan recruiter (review/eskalasi) — dikerjakan di Percakapan. */
 function ReviewCard() {
   const canReview = usePermission('review:own', 'review:all');
-  const review = useReviewQuery({ ...REFRESH, enabled: canReview });
+  const summary = useInboxSummaryQuery({ enabled: canReview });
   if (!canReview) return null;
-  const n = review.data?.length ?? 0;
   return (
     <Link
-      to="/review"
+      to="/conversations"
       className="rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <Card className="h-full gap-2 transition-colors hover:bg-muted/40">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <MessageSquareWarning className="size-4" aria-hidden /> Antrean review
+            <MessageSquareWarning className="size-4" aria-hidden /> Perlu tindakan
             <ChevronRight className="ml-auto size-4 text-muted-foreground" aria-hidden />
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {review.isPending ? (
+          {summary.isPending ? (
             <Skeleton className="h-8 w-16" />
-          ) : review.isError ? (
+          ) : summary.isError ? (
             <p className="text-sm text-destructive">Gagal memuat</p>
           ) : (
-            <p className="text-3xl font-semibold tabular-nums">
-              {n >= REVIEW_LIMIT ? `${REVIEW_LIMIT}+` : n}
-            </p>
+            <p className="text-3xl font-semibold tabular-nums">{summary.data.attention}</p>
           )}
-          <p className="text-sm text-muted-foreground">balasan perlu dicek manual</p>
+          <p className="text-sm text-muted-foreground">chat perlu dicek di Percakapan</p>
         </CardContent>
       </Card>
     </Link>

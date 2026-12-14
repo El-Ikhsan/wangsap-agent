@@ -4,7 +4,7 @@ import { buildTestApp, get, IDS, send } from '../testing/test-app';
 
 type SlotInvitations = {
   slot: { id: string };
-  items: { invitation_id: string; bot_id: string; phone_masked: string }[];
+  items: { invitation_id: string; bot_id: string; phone: string }[];
 };
 
 describe('slot & posisi', () => {
@@ -27,7 +27,7 @@ describe('slot & posisi', () => {
       adm.items.map((i) => i.bot_id),
       [IDS.botA, IDS.botB],
     );
-    assert.ok(adm.items.every((i) => i.phone_masked.includes('****')));
+    assert.ok(adm.items.every((i) => i.phone.startsWith('+62') && !i.phone.includes('*')));
   });
 
   it('slot tidak dikenal → 404; supervisor → 403', async () => {

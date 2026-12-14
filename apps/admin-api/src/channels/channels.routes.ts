@@ -20,7 +20,7 @@ const Bot = z
     name: z.string(),
     owner_id: z.string(),
     owner_name: z.string(),
-    phone_masked: z.string().nullable(),
+    phone: z.string().nullable(),
     status: z.enum(WA_STATUSES).nullable(),
     last_connected_at: z.string().nullable().openapi({ format: 'date-time' }),
     last_error: z.string().nullable(),
@@ -48,7 +48,7 @@ const CreateBot = z
 const LinkState = z
   .object({
     status: z.enum(WA_STATUSES),
-    phone_masked: z.string(),
+    phone: z.string(),
     qr: z.string().nullable().openapi({ description: 'Isi QR (teks) untuk dirender klien' }),
     qr_updated_at: z.string().nullable().openapi({ format: 'date-time' }),
     last_connected_at: z.string().nullable().openapi({ format: 'date-time' }),
@@ -65,7 +65,7 @@ export const channelRoutes = (deps: AppDeps) =>
         method: 'get',
         path: '/',
         tags: ['channels'],
-        summary: 'Daftar bot yang boleh dilihat (health:own/all), nomor tersamar',
+        summary: 'Daftar bot yang boleh dilihat (health:own/all), nomor lengkap',
         security: secured,
         responses: {
           200: json(z.object({ items: z.array(Bot) }).openapi('BotList'), 'Daftar bot'),
@@ -82,7 +82,7 @@ export const channelRoutes = (deps: AppDeps) =>
               name: r.name,
               owner_id: r.ownerId,
               owner_name: r.ownerName,
-              phone_masked: r.phoneMasked,
+              phone: r.phone,
               status: r.status,
               last_connected_at: isoOrNull(r.lastConnectedAt),
               last_error: r.lastError,
@@ -152,7 +152,7 @@ export const channelRoutes = (deps: AppDeps) =>
             link: s
               ? {
                   status: s.status,
-                  phone_masked: s.phoneMasked,
+                  phone: s.phone,
                   qr: s.qr,
                   qr_updated_at: isoOrNull(s.qrUpdatedAt),
                   last_connected_at: isoOrNull(s.lastConnectedAt),

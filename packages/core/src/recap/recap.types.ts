@@ -17,7 +17,8 @@ export interface RecapRow {
 
 export interface RecapDetailRow {
   contactName: string | null;
-  phoneMasked: string;
+  /** Nomor lengkap E.164 (UI recruiter); '(LID)' bila tidak diketahui. Samarkan sebelum keluar ke MCP/LLM. */
+  phone: string;
   positionCode: string;
   startsAt: Date;
   rsvpStatus: string;

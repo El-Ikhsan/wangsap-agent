@@ -61,7 +61,7 @@ export function recapDetailsToCsv(rows: readonly RecapDetailRow[]): string {
   const lines = rows.map((r) =>
     [
       r.contactName ?? '',
-      r.phoneMasked,
+      r.phone,
       r.positionCode,
       jakarta.format(r.startsAt),
       r.rsvpStatus,

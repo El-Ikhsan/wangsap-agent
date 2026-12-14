@@ -67,4 +67,21 @@ describe('undangan & kehadiran', () => {
       ['ui:auth:login', 'ui:attendance:mark'],
     );
   });
+
+  it('jadwal ulang: isi salah satu (400), bot orang lain 403, pemilik 201', async () => {
+    const { app, login } = await buildTestApp();
+    const mine = await login('a@x.test');
+    const other = await login('b@x.test');
+    const path = `/api/invitations/${IDS.invA}/reschedule`;
+    const at = { starts_at: '2099-01-05T09:00:00+07:00' };
+    assert.equal((await app.request(path, send('POST', mine.cookie, {}))).status, 400);
+    assert.equal(
+      (await app.request(path, send('POST', mine.cookie, { ...at, slot_id: IDS.slot }))).status,
+      400,
+    );
+    assert.equal((await app.request(path, send('POST', other.cookie, at))).status, 403);
+    const res = await app.request(path, send('POST', mine.cookie, at));
+    assert.equal(res.status, 201);
+    assert.deepEqual(await res.json(), { invitation_id: 'inv-new', slot_id: 'slot-1' });
+  });
 });

@@ -29,13 +29,10 @@ function useNow(intervalMs = 30_000) {
 }
 
 /** Cari berdasarkan nama atau 4 digit terakhir nomor. */
-export const matchesSearch = (
-  i: Pick<SlotInvitation, 'contact_name' | 'phone_masked'>,
-  q: string,
-) => {
+export const matchesSearch = (i: Pick<SlotInvitation, 'contact_name' | 'phone'>, q: string) => {
   const s = q.trim().toLowerCase();
   if (!s) return true;
-  if (/^\d{1,4}$/.test(s)) return i.phone_masked.endsWith(s);
+  if (/^\d{1,4}$/.test(s)) return i.phone.endsWith(s);
   return (i.contact_name ?? '').toLowerCase().includes(s);
 };
 
@@ -52,7 +49,7 @@ function AttendanceRow(props: {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate font-medium">{item.contact_name ?? 'Tanpa nama'}</p>
-          <p className="font-mono text-xs text-muted-foreground">{item.phone_masked}</p>
+          <p className="font-mono text-xs text-muted-foreground">{item.phone}</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <StatusBadge kind="rsvp" status={item.rsvp_status} />
@@ -94,7 +91,9 @@ export function AttendancePage() {
 
   if (detail.isPending) return <LoadingState rows={5} />;
   if (detail.isError) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
-  const { slot, items } = detail.data;
+  const { slot } = detail.data;
+  // Undangan yang sudah dipindah jadwal dicatat di slot barunya, bukan di sini.
+  const items = detail.data.items.filter((i) => i.rsvp_status !== 'rescheduled');
   const enabled = canRecordAttendance(new Date(slot.starts_at), now);
   const shown = items.filter((i) => matchesSearch(i, q));
   const done = items.filter((i) => i.attendance_status).length;

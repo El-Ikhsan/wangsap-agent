@@ -167,6 +167,14 @@ describe('Halaman lowongan: buat slot → undang', () => {
               location: 'Gudang 1',
               invitation_counts: counts({ confirmed: 2 }),
             },
+            {
+              // Semua kandidatnya sudah dipindah jadwal → disembunyikan.
+              id: '00000000-0000-4000-8000-000000005103',
+              position_code: 'BB',
+              starts_at: '2030-01-04T02:00:00.000Z',
+              location: 'Gudang 1',
+              invitation_counts: counts({ rescheduled: 1 }),
+            },
           ],
         },
       },
@@ -182,6 +190,7 @@ describe('Halaman lowongan: buat slot → undang', () => {
 
     const table = await screen.findByRole('table', { name: 'Daftar slot' });
     expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText(/1 slot lama disembunyikan/)).toBeInTheDocument();
     expect(within(table).getAllByRole('link')[0]).toHaveAttribute(
       'href',
       '/slots/00000000-0000-4000-8000-000000005101',
@@ -203,7 +212,7 @@ describe('Halaman lowongan: buat slot → undang', () => {
           items: [
             {
               contact_name: '<b>Rina</b>',
-              phone_masked: '+62857****0001',
+              phone: '+62857000000001',
               position_code: 'BB',
               starts_at: '2030-01-02T02:00:00.000Z',
               rsvp_status: 'confirmed',

@@ -16,6 +16,8 @@ const AUTOMATIC: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
   reschedule_requested: ['confirmed', 'declined'],
   // Penolakan hanya boleh dibalik oleh recruiter — mencegah salah klasifikasi.
   declined: [],
+  // Sudah diganti undangan baru — balasan kandidat berlaku untuk undangan baru itu.
+  rescheduled: [],
 };
 
 /** Transisi yang boleh dilakukan job sistem. */
@@ -25,6 +27,20 @@ const SYSTEM: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
   confirmed: [],
   reschedule_requested: [],
   declined: [],
+  rescheduled: [],
+};
+
+/**
+ * Transisi normal yang hanya boleh dilakukan recruiter: menjadwalkan ulang (undangan lama ditutup,
+ * undangan baru dikirim). Dari "menolak" tetap butuh alasan.
+ */
+const RECRUITER_ONLY: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
+  invited: ['rescheduled'],
+  no_response: ['rescheduled'],
+  confirmed: ['rescheduled'],
+  reschedule_requested: ['rescheduled'],
+  declined: [],
+  rescheduled: [],
 };
 
 /**
@@ -34,6 +50,29 @@ const SYSTEM: Readonly<Record<RsvpStatus, readonly RsvpStatus[]>> = {
  */
 export function isAwaitingRsvp(status: RsvpStatus): boolean {
   return status === 'invited' || status === 'no_response';
+}
+
+/**
+ * Undangan boleh dijadwalkan ulang bila kehadirannya belum dicatat dan belum pernah dijadwalkan
+ * ulang. Perubahan statusnya tetap lewat `decideRsvpTransition` (→ 'rescheduled').
+ */
+export function canReschedule(inv: {
+  rsvpStatus: RsvpStatus;
+  attendanceStatus: string | null;
+}): boolean {
+  return inv.attendanceStatus === null && inv.rsvpStatus !== 'rescheduled';
+}
+
+/**
+ * Undangan lama yang ikut ditutup ('rescheduled') saat kandidat diundang lagi lewat bot yang sama
+ * (jadwal lain atau lowongan lain): kehadiran belum dicatat, belum dijadwalkan ulang, dan bukan
+ * penolakan — jawaban "tidak hadir" tetap tercatat apa adanya.
+ */
+export function isSupersededByNewInvite(inv: {
+  rsvpStatus: RsvpStatus;
+  attendanceStatus: string | null;
+}): boolean {
+  return canReschedule(inv) && inv.rsvpStatus !== 'declined';
 }
 
 /** Kehadiran (attended/no_show) hanya boleh dicatat saat atau setelah jadwal dimulai. */
@@ -55,7 +94,10 @@ export function decideRsvpTransition(
 
   switch (actor.kind) {
     case 'recruiter': {
-      const isNormal = AUTOMATIC[from].includes(to) || SYSTEM[from].includes(to);
+      const isNormal =
+        AUTOMATIC[from].includes(to) ||
+        SYSTEM[from].includes(to) ||
+        RECRUITER_ONLY[from].includes(to);
       if (!isNormal && !actor.reason?.trim()) {
         return { ok: false, reason: 'reason_required', needsReview: false };
       }

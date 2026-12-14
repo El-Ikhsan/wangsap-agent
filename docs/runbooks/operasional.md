@@ -56,8 +56,9 @@ Berlaku dalam ±10 detik tanpa restart.
 
 ## Antrean `needs_review` menumpuk
 
-1. Lihat daftar di Admin UI → Antrean Review (atau MCP `list_needs_review`).
-2. Putuskan dari kartu di Admin UI, atau CLI: `bun run admin rsvp:set --invitation <id> --to confirmed --by sari@example.com --reason "..."`
+1. Lihat daftar di Admin UI → Percakapan, tab **Perlu tindakan** (label "Review · konfirmasi
+   kehadiran"), atau MCP `list_needs_review`.
+2. Putuskan dari menu **Status** di kepala chat, atau CLI: `bun run admin rsvp:set --invitation <id> --to confirmed --by sari@example.com --reason "..."`
 3. Keputusan ini otomatis menjadi data latih untuk model ML berikutnya.
 
 ## Restore backup

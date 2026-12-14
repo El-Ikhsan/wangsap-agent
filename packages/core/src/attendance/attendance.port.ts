@@ -6,6 +6,7 @@ import type {
   NeedsReviewRow,
   Position,
   RsvpChange,
+  RsvpStatus,
   SlotInvitationCount,
   SlotInvitationRow,
   SlotRow,
@@ -46,6 +47,8 @@ export interface InvitationStore {
     slotId: Uuid;
     phoneE164: string;
     name?: string;
+    /** Undangan lama yang ditutup dalam transaksi yang sama (diundang lagi → tidak dobel). */
+    supersede?: readonly RsvpChange[];
     renderMessage: (slot: {
       positionTitle: string;
       startsAt: Date;
@@ -53,6 +56,29 @@ export interface InvitationStore {
       invitationText: string | null;
     }) => string;
   }): Promise<{ invitationId: Uuid }>;
+  /**
+   * Jadwal ulang dalam satu transaksi: undangan baru untuk kontak & bot yang sama di `newSlotId`
+   * + pesan undangan ke outbox, lalu undangan lama berubah status lewat `change` (optimistic,
+   * tercatat di invitation_events). null bila kontak sudah diundang di slot baru itu.
+   */
+  reschedule(o: {
+    change: RsvpChange;
+    newSlotId: Uuid;
+    renderMessage: (slot: {
+      positionTitle: string;
+      startsAt: Date;
+      location: string | null;
+      invitationText: string | null;
+      contactName: string | null;
+    }) => string;
+  }): Promise<{ invitationId: Uuid } | null>;
+  /** Undangan kontak bernomor ini di bot ini yang belum dijadwalkan ulang (untuk diundang lagi). */
+  listByPhone(
+    botId: Uuid,
+    phoneE164: string,
+  ): Promise<
+    { id: Uuid; slotId: Uuid; rsvpStatus: RsvpStatus; attendanceStatus: AttendanceStatus | null }[]
+  >;
   /** Undangan dalam satu slot; ownerId null = semua bot. */
   listBySlot(slotId: Uuid, ownerId: Uuid | null): Promise<SlotInvitationRow[]>;
   /** Nomor (E.164) yang sudah diundang ke slot ini, semua bot — untuk undangan massal. */

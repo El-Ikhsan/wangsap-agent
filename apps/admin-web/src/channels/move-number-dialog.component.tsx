@@ -85,8 +85,8 @@ export function MoveNumberDialog(props: { bot: Bot }) {
                   <p>Gunakan bila nomor saat ini diblokir WhatsApp atau tidak dipakai lagi.</p>
                   <ul className="list-disc space-y-1 pl-5">
                     <li>
-                      Nomor lama <strong>{props.bot.phone_masked ?? '—'}</strong> dinonaktifkan dan
-                      tidak bisa dipakai lagi oleh bot ini.
+                      Nomor lama <strong>{props.bot.phone ?? '—'}</strong> dinonaktifkan dan tidak
+                      bisa dipakai lagi oleh bot ini.
                     </li>
                     <li>Nomor baru perlu di-scan QR dulu sebelum bisa mengirim pesan.</li>
                     <li>Riwayat percakapan & undangan tetap di bot yang sama.</li>

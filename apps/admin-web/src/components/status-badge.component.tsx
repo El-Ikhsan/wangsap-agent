@@ -19,6 +19,7 @@ export const RSVP_LABEL: Record<RsvpStatus, { label: string; tone: Tone }> = {
   confirmed: { label: 'Konfirmasi hadir', tone: 'green' },
   declined: { label: 'Menolak', tone: 'red' },
   reschedule_requested: { label: 'Minta jadwal ulang', tone: 'amber' },
+  rescheduled: { label: 'Dijadwalkan ulang', tone: 'blue' },
 };
 
 export const ATTENDANCE_LABEL: Record<AttendanceStatus, { label: string; tone: Tone }> = {

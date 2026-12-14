@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { jakartaYmd } from '@/lib/format';
 import { meFor, mockApi, renderApp } from '@/testing/render';
 
 const CONV_A = '00000000-0000-4000-8000-0000000c0a00';
@@ -140,6 +141,13 @@ describe('Percakapan', () => {
     expect(within(chat).getByLabelText('Sudah dibaca')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Kandidat menanyakan gaji');
     expect(screen.getByRole('status')).toHaveTextContent('Review · belum dibalas');
+    // Ringkasan asisten terpotong "…" → klik untuk membaca lengkap, klik lagi untuk meringkas.
+    const summary = within(screen.getByRole('status')).getByRole('button', {
+      name: /Kandidat menanyakan gaji/,
+    });
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(summary);
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('label review di luar jam kerja; chat dibuka → ditandai sudah dilihat', async () => {
@@ -192,6 +200,75 @@ describe('Percakapan', () => {
     await waitFor(() =>
       expect(calls.find((c) => c.path.endsWith('/decision'))?.body).toEqual({ to: 'confirmed' }),
     );
+  });
+
+  it('minta jadwal ulang: "Ubah jadwal" isi tanggal & jam → undangan baru dikirim', async () => {
+    const { calls } = api({
+      [`GET /api/conversations/${CONV_A}`]: {
+        body: {
+          ...detail,
+          invitations: [
+            { ...detail.invitations[0], rsvp_status: 'reschedule_requested', needs_review: false },
+          ],
+        },
+      },
+      [`POST /api/invitations/${INV}/reschedule`]: {
+        status: 201,
+        body: { invitation_id: 'new', slot_id: 'slot' },
+      },
+    });
+    renderApp(`/conversations/${CONV_A}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ubah jadwal' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tanggal' }));
+    // Hari pertama di kalender yang sesudah hari ini.
+    const today = jakartaYmd();
+    const day = [...document.querySelectorAll<HTMLElement>('[data-day]')].find(
+      (d) => (d.dataset.day ?? '') > today,
+    );
+    await userEvent.click(day?.querySelector('button') as HTMLElement);
+    await userEvent.click(within(dialog).getByRole('button', { name: /Kirim undangan/ }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith('/reschedule'))?.body).toEqual({
+        starts_at: `${day?.dataset.day}T09:00:00+07:00`,
+      }),
+    );
+  });
+
+  it('jadwal ulang ke jadwal baru: tanggal wajib diisi', async () => {
+    api();
+    renderApp(`/conversations/${CONV_A}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ubah jadwal' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Kirim undangan/ }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Pilih tanggal');
+  });
+
+  it('diundang lagi: hanya undangan berjalan yang tampil, label lama di "Undangan lain"', async () => {
+    const old = {
+      ...detail.invitations[0],
+      invitation_id: '00000000-0000-4000-8000-0000000001b0',
+      starts_at: '2026-12-11T02:00:00.000Z',
+      rsvp_status: 'confirmed',
+      needs_review: false,
+    };
+    const next = {
+      ...detail.invitations[0],
+      position_title: 'Cleaning Service',
+      starts_at: '2099-12-23T03:00:00.000Z',
+      rsvp_status: 'invited',
+      needs_review: false,
+    };
+    api({
+      [`GET /api/conversations/${CONV_A}`]: { body: { ...detail, invitations: [next, old] } },
+    });
+    renderApp(`/conversations/${CONV_A}`);
+    const section = await screen.findByRole('region', { name: 'Undangan' });
+    expect(within(section).getByText('Belum membalas')).toBeInTheDocument();
+    expect(within(section).queryByText('Konfirmasi hadir')).not.toBeInTheDocument();
+    await userEvent.click(within(section).getByRole('button', { name: /Undangan lain \(1\)/ }));
+    expect(within(section).getByText('Konfirmasi hadir')).toBeInTheDocument();
   });
 
   it('judul chat: nama tersimpan → @username → nomor', async () => {

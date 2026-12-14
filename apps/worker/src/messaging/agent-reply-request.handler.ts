@@ -19,6 +19,7 @@ export function agentReplyRequestHandler(deps: {
         botId: r.botId,
         messageId: r.messageId,
         isQuestion: r.text ? looksLikeQuestion(r.text) : false,
+        requestedByRecruiter: true,
       });
       deps.log.info({ conversationId: r.conversationId }, 'AI diminta membalas pesan terakhir');
     }

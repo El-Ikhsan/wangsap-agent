@@ -19,7 +19,7 @@ import { type SlotInvitation, useSlotDetailQuery } from './slots.query';
 const c = columnHelper<SlotInvitation>();
 const columns = c.columns([
   c.accessor('contact_name', { header: 'Nama', cell: (x) => x.getValue() ?? '—' }),
-  c.accessor('phone_masked', {
+  c.accessor('phone', {
     header: 'Nomor',
     cell: (x) => <span className="font-mono text-xs">{x.getValue()}</span>,
   }),

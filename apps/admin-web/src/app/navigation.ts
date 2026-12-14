@@ -4,7 +4,6 @@ import {
   BriefcaseBusiness,
   LayoutDashboard,
   type LucideIcon,
-  MessageSquareWarning,
   MessagesSquare,
   Settings,
   Smartphone,
@@ -38,12 +37,6 @@ export const NAV = {
     to: '/conversations',
     label: 'Percakapan',
     icon: MessagesSquare,
-    any: ['review:own', 'review:all'],
-  },
-  review: {
-    to: '/review',
-    label: 'Antrean Review',
-    icon: MessageSquareWarning,
     any: ['review:own', 'review:all'],
   },
   channels: {

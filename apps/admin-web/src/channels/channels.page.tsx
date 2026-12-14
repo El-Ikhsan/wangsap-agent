@@ -29,9 +29,7 @@ function BotCard(props: { bot: Bot; canManage: boolean; canLink: boolean; showOw
           <span>{b.name}</span>
           <StatusBadge kind="wa" status={b.status} />
         </CardTitle>
-        <p className="font-mono text-sm text-muted-foreground">
-          {b.phone_masked ?? 'Tanpa nomor aktif'}
-        </p>
+        <p className="font-mono text-sm text-muted-foreground">{b.phone ?? 'Tanpa nomor aktif'}</p>
         {props.showOwner && <p className="text-xs text-muted-foreground">Milik {b.owner_name}</p>}
       </CardHeader>
       <CardContent className="space-y-3">

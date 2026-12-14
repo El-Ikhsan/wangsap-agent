@@ -3,12 +3,14 @@ import {
   assertCanActOn,
   type ChannelStore,
   canRecordAttendance,
+  canReschedule,
   DEFAULT_INVITATION_TEMPLATE,
   decideRsvpTransition,
   EMPTY_POSITION_DETAILS,
   hasScope,
   type InvitationStore,
   invitationMessage,
+  isSupersededByNewInvite,
   isValidPositionCode,
   maskPhone,
   normalizePhone,
@@ -36,6 +38,8 @@ export interface InviteResult {
   /** E.164 bila valid; teks asli bila tidak. */
   phone: string;
   status: 'invited' | 'already_invited' | 'invalid' | 'failed';
+  /** Jumlah undangan lama nomor ini yang ditutup karena diundang lagi. */
+  replaced?: number;
 }
 
 /** Batas panjang teks undangan slot (sama dengan template di Pengaturan). */
@@ -52,6 +56,9 @@ function invitationTextOrThrow(raw: string | undefined): string | null {
     throw new ValidationError(`lengkapi pesan undangan: ganti ${unfilled.join(' dan ')}`);
   return v;
 }
+
+/** WIB = UTC+7 tanpa DST — untuk tanggal kalender Jakarta sebuah jadwal. */
+const JAKARTA_OFFSET_MS = 7 * 3600_000;
 
 /** Batas panjang satu kolom detail lowongan. */
 const MAX_POSITION_DETAIL = 1000;
@@ -91,11 +98,24 @@ export function createInvitationService(
     const phoneE164 = phoneOrThrow(o.phone);
     // Slot lama tanpa teks → pesan slot terakhir; penanda [..] tidak boleh sampai ke kandidat.
     const fallback = (await deps.slots.latestInvitationText()) ?? DEFAULT_INVITATION_TEMPLATE;
+    // Diundang lagi (jadwal/lowongan lain) → undangan lama yang masih terbuka ditutup sebagai
+    // 'rescheduled' di transaksi yang sama: tidak ada label dobel, konfirmasi lama tidak terbawa.
+    const actor = {
+      kind: 'recruiter' as const,
+      recruiterId: viewer.recruiterId,
+      reason: 'diundang ulang ke jadwal/lowongan lain',
+    };
+    const supersede = (await deps.invitations.listByPhone(o.botId, phoneE164)).flatMap((old) => {
+      if (old.slotId === o.slotId || !isSupersededByNewInvite(old)) return [];
+      const d = decideRsvpTransition(old.rsvpStatus, 'rescheduled', actor, 0);
+      return d.ok ? [{ invitationId: old.id, from: d.from, to: d.to, actor }] : [];
+    });
     const res = await deps.invitations.invite({
       botId: o.botId,
       slotId: o.slotId,
       phoneE164,
       ...(o.name ? { name: o.name } : {}),
+      ...(supersede.length ? { supersede } : {}),
       renderMessage: (slot) => {
         const text = invitationMessage({
           ...slot,
@@ -116,8 +136,9 @@ export function createInvitationService(
       botId: o.botId,
       slotId: o.slotId,
       phone: maskPhone(phoneE164),
+      ...(supersede.length ? { replaced: supersede.map((c) => c.invitationId) } : {}),
     });
-    return res;
+    return { ...res, replaced: supersede.length };
   };
 
   return {
@@ -268,8 +289,8 @@ export function createInvitationService(
         }
         taken.add(phone);
         try {
-          await invite(viewer, { ...o, phone, ...(r.name ? { name: r.name } : {}) });
-          results.push({ phone, status: 'invited' });
+          const res = await invite(viewer, { ...o, phone, ...(r.name ? { name: r.name } : {}) });
+          results.push({ phone, status: 'invited', replaced: res.replaced });
         } catch (err) {
           // Gagal di satu nomor (mis. slot dihapus, bentrok bersamaan) → catat, lanjut berikutnya.
           if (err instanceof PermissionDeniedError) throw err;
@@ -286,6 +307,9 @@ export function createInvitationService(
       assertCanActOn(viewer, 'attendance', await invitationOwner(o.invitationId));
       const inv = await deps.invitations.getById(o.invitationId);
       if (!inv) throw new NotFoundError('undangan tidak ditemukan');
+      if (inv.rsvpStatus === 'rescheduled') {
+        throw new ValidationError('undangan ini sudah dijadwalkan ulang — catat di jadwal barunya');
+      }
       if (!canRecordAttendance(inv.startsAt, ctx.clock.now())) {
         throw new ValidationError('kehadiran baru bisa diisi saat/sesudah jadwal');
       }
@@ -321,6 +345,110 @@ export function createInvitationService(
         actor: recruiterActor,
       });
       await ctx.audit(viewer, 'rsvp:set', { invitationId: o.invitationId, from: d.from, to: d.to });
+    },
+
+    /**
+     * Jadwal ulang / pindah lowongan: kandidat diundang ke slot lain (slot yang ada, atau slot
+     * baru dari `at` untuk `position` — bawaan lowongan lama — dengan teks undangan slot lama), pesan undangan baru dikirim lewat outbox,
+     * dan undangan lama ditutup sebagai 'rescheduled' — semua dalam satu transaksi.
+     */
+    async reschedule(
+      viewer: Viewer,
+      o: { invitationId: string; slotId?: string; at?: string; position?: string },
+    ): Promise<{ invitationId: string; slotId: string }> {
+      if (!o.slotId === !o.at) throw new ValidationError('pilih slot atau isi jadwal baru');
+      const ownerId = await invitationOwner(o.invitationId);
+      assertCanActOn(viewer, 'invite', ownerId);
+      const inv = await deps.invitations.getById(o.invitationId);
+      if (!inv) throw new NotFoundError('undangan tidak ditemukan');
+      if (!canReschedule(inv))
+        throw new ValidationError(
+          inv.rsvpStatus === 'rescheduled'
+            ? 'undangan ini sudah dijadwalkan ulang'
+            : 'kehadiran sudah dicatat — tidak bisa dijadwalkan ulang',
+        );
+      const oldSlot = await deps.slots.getSlot(inv.slotId);
+      if (!oldSlot) throw new NotFoundError('slot lama tidak ditemukan');
+
+      const now = ctx.clock.now();
+      let target: { id: string; startsAt: Date; positionCode: string };
+      if (o.slotId) {
+        const slot = await deps.slots.getSlot(o.slotId);
+        if (!slot) throw new NotFoundError('slot tidak ditemukan');
+        target = slot;
+      } else {
+        const startsAt = new Date(o.at ?? '');
+        if (Number.isNaN(startsAt.getTime()))
+          throw new ValidationError('jadwal baru tidak valid (ISO dengan zona, mis. +07:00)');
+        if (startsAt.getTime() <= now.getTime())
+          throw new ValidationError('jadwal baru harus di masa depan');
+        const positionCode = o.position ?? oldSlot.positionCode;
+        // Slot lowongan itu di jam yang sama sudah ada → dipakai ulang, tidak membuat slot kembar.
+        const day = new Date(startsAt.getTime() + JAKARTA_OFFSET_MS).toISOString().slice(0, 10);
+        const same = (
+          await deps.slots.listSlots({ dateFrom: day, dateTo: day, positionCode })
+        ).find((s) => s.startsAt.getTime() === startsAt.getTime());
+        target = { id: same?.id ?? '', startsAt, positionCode };
+      }
+      if (target.id === inv.slotId) throw new ValidationError('pilih jadwal yang berbeda');
+      if (target.startsAt.getTime() <= now.getTime())
+        throw new ValidationError('jadwal baru harus di masa depan');
+
+      const reason = 'jadwal ulang oleh recruiter';
+      const actor = { kind: 'recruiter' as const, recruiterId: viewer.recruiterId, reason };
+      const d = decideRsvpTransition(inv.rsvpStatus, 'rescheduled', actor, 0);
+      if (!d.ok) throw new ValidationError(`transisi ditolak: ${d.reason}`);
+
+      if (!target.id) {
+        // Teks undangan memakai isian {{posisi}}, jadi aman dipakai ulang untuk lowongan lain;
+        // lokasi hanya disalin bila lowongannya sama.
+        const samePosition = target.positionCode === oldSlot.positionCode;
+        if (
+          !samePosition &&
+          !(await deps.slots.listPositions()).some((p) => p.code === target.positionCode)
+        )
+          throw new NotFoundError(`lowongan ${target.positionCode} tidak ditemukan`);
+        const created = await deps.slots.createSlot({
+          positionCode: target.positionCode,
+          startsAt: target.startsAt,
+          location: samePosition ? oldSlot.location : null,
+          invitationText: oldSlot.invitationText,
+          createdBy: viewer.recruiterId,
+        });
+        target = { ...target, id: created.id };
+        await ctx.audit(viewer, 'slot:create', {
+          slotId: created.id,
+          position: target.positionCode,
+          at: target.startsAt.toISOString(),
+        });
+      }
+
+      const fallback = (await deps.slots.latestInvitationText()) ?? DEFAULT_INVITATION_TEMPLATE;
+      const res = await deps.invitations.reschedule({
+        change: { invitationId: o.invitationId, from: d.from, to: d.to, actor },
+        newSlotId: target.id,
+        renderMessage: (slot) => {
+          const text = invitationMessage({
+            ...slot,
+            name: slot.contactName ?? undefined,
+            template: slot.invitationText ?? fallback,
+          });
+          const unfilled = unfilledInvitationParts(text);
+          if (unfilled.length > 0)
+            throw new ValidationError(
+              `pesan undangan slot ini belum lengkap (${unfilled.join(', ')}) — buat slot baru`,
+            );
+          return text;
+        },
+      });
+      if (!res) throw new ValidationError('kandidat sudah diundang di jadwal itu');
+      await ctx.audit(viewer, 'invite:reschedule', {
+        invitationId: o.invitationId,
+        newInvitationId: res.invitationId,
+        fromSlotId: inv.slotId,
+        toSlotId: target.id,
+      });
+      return { invitationId: res.invitationId, slotId: target.id };
     },
 
     /** Review selesai tanpa mengubah status RSVP (status sekarang sudah benar). Idempoten. */

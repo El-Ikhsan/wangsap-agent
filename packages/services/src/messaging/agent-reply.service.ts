@@ -41,6 +41,10 @@ export interface AgentReplyJob {
   messageId: Uuid;
   /** Hasil klasifikasi/heuristik — dipakai jalur tanpa LLM. */
   isQuestion: boolean;
+  /** Klasifikasi pesan ini menandai undangan perlu dicek recruiter (mis. meralat penolakan). */
+  needsReview?: boolean;
+  /** Recruiter sendiri meminta AI membalas ("Aktifkan & balas") — penjaga review dilewati. */
+  requestedByRecruiter?: boolean;
 }
 
 export type AgentReplyOutcome =
@@ -230,6 +234,22 @@ export class AgentReplyService {
     }
     const llmDecided = decision !== null;
     decision ??= this.ruleDecision(conv.history, templates, vars, job.isQuestion);
+
+    // Chat masih perlu dicek recruiter (status kehadiran ditandai review, atau eskalasi belum
+    // dijawab) → asisten TIDAK membalas; pesan ini ikut diteruskan ke recruiter.
+    const rsvpReview = job.needsReview === true || conv.invitation?.needsReview === true;
+    if (
+      decision.action === 'reply' &&
+      !job.requestedByRecruiter &&
+      (rsvpReview || conv.pendingEscalation !== null)
+    ) {
+      decision = {
+        action: 'escalate',
+        summary: rsvpReview
+          ? 'perubahan kehadiran perlu dicek recruiter'
+          : 'kandidat menunggu — chat masih direview',
+      };
+    }
 
     // Seperti orang: chat "dibuka" dulu (centang biru), baru dibalas.
     const readAt = now.getTime() + readDelayMs(this.random());

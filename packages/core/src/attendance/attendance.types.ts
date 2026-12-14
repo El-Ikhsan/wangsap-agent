@@ -6,6 +6,8 @@ export const RSVP_STATUSES = [
   'declined',
   'reschedule_requested',
   'no_response',
+  /** Undangan lama yang sudah diganti undangan di slot lain (final; lihat `reschedule`). */
+  'rescheduled',
 ] as const;
 export type RsvpStatus = (typeof RSVP_STATUSES)[number];
 
@@ -47,6 +49,7 @@ export interface RsvpChange {
 
 /** Ringkasan undangan untuk keputusan recruiter (getById). */
 export interface InvitationSummary {
+  slotId: Uuid;
   rsvpStatus: RsvpStatus;
   attendanceStatus: AttendanceStatus | null;
   startsAt: Date;
@@ -114,14 +117,14 @@ export interface SlotInvitationCount {
   count: number;
 }
 
-/** Undangan dalam satu slot — nomor sudah tersamar di repository. */
+/** Undangan dalam satu slot — nomor lengkap (bukan untuk LLM). */
 export interface SlotInvitationRow {
   invitationId: Uuid;
   botId: Uuid;
   botName: string;
   contactName: string | null;
-  /** Tersamar; '(LID)' bila nomor tidak diketahui. */
-  phoneMasked: string;
+  /** Nomor lengkap E.164 (keputusan pemilik produk 2026-12-14); '(LID)' bila tidak diketahui. */
+  phone: string;
   rsvpStatus: RsvpStatus;
   attendanceStatus: AttendanceStatus | null;
   needsReview: boolean;

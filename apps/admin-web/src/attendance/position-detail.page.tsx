@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { usePermission } from '@/access/auth.query';
 import { Breadcrumbs } from '@/components/breadcrumbs.component';
-import { DateRangePicker } from '@/components/date-range-picker.component';
 import { EmptyState } from '@/components/empty-state.component';
 import { ErrorState } from '@/components/error-state.component';
 import { LoadingState } from '@/components/loading-state.component';
@@ -22,6 +21,7 @@ import {
 } from '@/recap/recap.query';
 import { RecapDetailTable } from '@/recap/recap-tables.component';
 import { CreateSlotDialog } from './create-slot-dialog.component';
+import { InterviewPeriodFilter } from './interview-period-filter.component';
 import { InviteDialog } from './invite-dialog.component';
 import { DETAIL_FIELDS } from './position.schema';
 import { PositionDialog, usePositionEditor } from './position-dialog.component';
@@ -34,7 +34,7 @@ export function summarize(counts: readonly RecapCount[]) {
   const sum = (pred: (c: RecapCount) => boolean) =>
     counts.filter(pred).reduce((n, c) => n + c.count, 0);
   return [
-    { label: 'Diundang', value: sum(() => true), tone: '' },
+    { label: 'Diundang', value: sum((c) => c.rsvp_status !== 'rescheduled'), tone: '' },
     {
       label: 'Konfirmasi',
       value: sum((c) => c.rsvp_status === 'confirmed'),
@@ -269,12 +269,7 @@ export function PositionDetailPage() {
 
       <div className="mb-4 grid gap-1.5">
         <Label htmlFor="period">Periode interview</Label>
-        <DateRangePicker
-          id="period"
-          from={period.date_from}
-          to={period.date_to}
-          onChange={(r) => setPeriod({ date_from: r.from, date_to: r.to })}
-        />
+        <InterviewPeriodFilter id="period" period={period} onChange={setPeriod} position={code} />
       </div>
 
       {canRecap &&

@@ -29,6 +29,8 @@ export interface OutboxStore {
   markDone(id: Uuid): Promise<void>;
   /** Dibatalkan (mis. balasan asisten keduluan balasan recruiter). */
   markCancelled(id: Uuid): Promise<void>;
+  /** Kandidat mengirim pesan baru di percakapan ini sesudah `since`? */
+  inboundSince(conversationId: Uuid, since: Date): Promise<boolean>;
   /** Recruiter mengirim pesan berisi teks di percakapan ini sesudah `since`? */
   humanReplySince(conversationId: Uuid, since: Date): Promise<boolean>;
   /** Pesan masuk percakapan ini (3 hari terakhir) yang belum dibaca. */

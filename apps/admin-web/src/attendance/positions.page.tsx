@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { usePermission } from '@/access/auth.query';
 import { columnHelper, DataTable } from '@/components/data-table.component';
-import { DateRangePicker } from '@/components/date-range-picker.component';
 import { EmptyState } from '@/components/empty-state.component';
 import { ErrorState } from '@/components/error-state.component';
 import { FilterSelect } from '@/components/filter-select.component';
@@ -23,6 +22,7 @@ import { type Period, periodSearch, usePeriod } from '@/lib/period';
 import { cn } from '@/lib/utils';
 import { exportCsvUrl, type RecapCount, useRecapCountsQuery } from '@/recap/recap.query';
 import { CreateSlotDialog } from './create-slot-dialog.component';
+import { InterviewPeriodFilter } from './interview-period-filter.component';
 import { InviteDialog } from './invite-dialog.component';
 import { PositionDialog, usePositionEditor } from './position-dialog.component';
 import { type PositionItem, positionPath, usePositionsQuery } from './positions.query';
@@ -59,7 +59,8 @@ export function positionRows(
     return {
       position: p,
       slots: slotCodes.filter((code) => code === p.code).length,
-      invited: sum(() => true),
+      // Undangan lama yang sudah dijadwalkan ulang tidak dihitung (kandidat ada di undangan baru).
+      invited: sum((c) => c.rsvp_status !== 'rescheduled'),
       confirmed: sum((c) => c.rsvp_status === 'confirmed'),
       pending: sum((c) => c.rsvp_status === 'invited' || c.rsvp_status === 'no_response'),
       declined: sum((c) => c.rsvp_status === 'declined'),
@@ -255,12 +256,7 @@ export function PositionsPage() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="period">Periode interview</Label>
-          <DateRangePicker
-            id="period"
-            from={period.date_from}
-            to={period.date_to}
-            onChange={(r) => setPeriod({ date_from: r.from, date_to: r.to })}
-          />
+          <InterviewPeriodFilter id="period" period={period} onChange={setPeriod} />
         </div>
         <FilterSelect
           id="position-status"

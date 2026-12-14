@@ -17,7 +17,7 @@ const detail = (startsAt: Date) => ({
           bot_id: 'b',
           bot_name: 'Bot A',
           contact_name: 'Rina',
-          phone_masked: '+62857****0001',
+          phone: '+62857000000001',
           rsvp_status: 'confirmed',
           attendance_status: null,
           needs_review: false,
@@ -27,8 +27,19 @@ const detail = (startsAt: Date) => ({
           bot_id: 'b',
           bot_name: 'Bot A',
           contact_name: 'Budi',
-          phone_masked: '+62812****4321',
+          phone: '+62812000004321',
           rsvp_status: 'invited',
+          attendance_status: null,
+          needs_review: false,
+        },
+        {
+          // Sudah dipindah jadwal → tidak tampil di daftar kehadiran.
+          invitation_id: '00000000-0000-4000-8000-0000000001c0',
+          bot_id: 'b',
+          bot_name: 'Bot A',
+          contact_name: 'Sari Pindah',
+          phone: '+62812000009999',
+          rsvp_status: 'rescheduled',
           attendance_status: null,
           needs_review: false,
         },
@@ -58,6 +69,8 @@ describe('Kehadiran hari-H', () => {
     renderApp(`/slots/${SLOT}/attendance`);
     const rina = (await screen.findByText('Rina')).closest('li') as HTMLElement;
     expect(screen.queryByText(/Bisa diisi mulai pukul/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Sari Pindah')).not.toBeInTheDocument();
+    expect(screen.getByText(/0\/2 tercatat/)).toBeInTheDocument();
     await userEvent.click(within(rina).getByRole('button', { name: /Hadir/ }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 'attended' }),
@@ -71,7 +84,7 @@ describe('Kehadiran hari-H', () => {
     await userEvent.type(screen.getByLabelText(/Cari nama/), '4321');
     expect(screen.queryByText('Rina')).not.toBeInTheDocument();
     expect(screen.getByText('Budi')).toBeInTheDocument();
-    expect(matchesSearch({ contact_name: 'Rina Wati', phone_masked: 'x0001' }, 'wati')).toBe(true);
+    expect(matchesSearch({ contact_name: 'Rina Wati', phone: 'x0001' }, 'wati')).toBe(true);
   });
 
   it('supervisor tidak boleh membuka halaman kehadiran', async () => {

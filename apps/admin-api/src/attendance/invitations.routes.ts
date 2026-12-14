@@ -34,10 +34,30 @@ const BatchResult = z
       z.object({
         phone: z.string().openapi({ description: 'E.164 bila valid; teks asli bila tidak' }),
         status: z.enum(['invited', 'already_invited', 'invalid', 'failed']),
+        replaced: z.number().int().optional().openapi({
+          description: 'Undangan lama nomor ini yang ditutup (rescheduled) karena diundang lagi',
+        }),
       }),
     ),
   })
   .openapi('BatchInvitationResult');
+
+const Reschedule = z
+  .object({
+    slot_id: UuidParam.optional().openapi({ description: 'Slot tujuan yang sudah ada' }),
+    starts_at: z.iso
+      .datetime({ offset: true, message: 'ISO 8601 dengan zona, mis. 2026-12-01T09:00:00+07:00' })
+      .optional()
+      .openapi({
+        example: '2026-12-01T09:00:00+07:00',
+        description: 'Jadwal baru → slot baru (teks undangan dari slot lama)',
+      }),
+    position: z.string().min(1).max(20).optional().openapi({
+      description: 'Lowongan untuk jadwal baru (starts_at); bawaan lowongan undangan lama',
+    }),
+  })
+  .refine((b) => !b.slot_id !== !b.starts_at, { message: 'isi salah satu: slot_id atau starts_at' })
+  .openapi('Reschedule');
 
 export const invitationRoutes = (deps: AppDeps) =>
   newRouter()
@@ -81,11 +101,15 @@ export const invitationRoutes = (deps: AppDeps) =>
         path: '/',
         tags: ['invitations'],
         summary: 'Undang kandidat lewat bot (invite:own hanya bot sendiri)',
-        description: 'Pesan undangan diantrekan ke outbox dalam transaksi yang sama.',
+        description:
+          'Pesan undangan diantrekan ke outbox dalam transaksi yang sama. Undangan lama nomor ini yang masih terbuka (bukan penolakan, kehadiran belum dicatat) ditutup sebagai "rescheduled".',
         security: secured,
         request: { body: jsonBody(CreateInvitation) },
         responses: {
-          201: json(z.object({ invitation_id: z.string() }), 'Undangan dibuat'),
+          201: json(
+            z.object({ invitation_id: z.string(), replaced: z.number().int() }),
+            'Undangan dibuat',
+          ),
           400: errors[400],
           401: errors[401],
           403: errors[403],
@@ -101,7 +125,7 @@ export const invitationRoutes = (deps: AppDeps) =>
           phone: b.phone,
           ...(b.name ? { name: b.name } : {}),
         });
-        return c.json({ invitation_id: res.invitationId }, 201);
+        return c.json({ invitation_id: res.invitationId, replaced: res.replaced }, 201);
       },
     )
     .openapi(
@@ -129,5 +153,38 @@ export const invitationRoutes = (deps: AppDeps) =>
           status: c.req.valid('json').status,
         });
         return c.json({ ok: true as const }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: 'post',
+        path: '/{id}/reschedule',
+        tags: ['invitations'],
+        summary:
+          'Jadwalkan ulang / pindah lowongan: undang ke slot lain & kirim undangan baru (invite:own/all)',
+        description:
+          'Undangan lama berstatus "rescheduled"; undangan baru (status invited) dikirim lewat outbox.',
+        security: secured,
+        request: { params: z.object({ id: UuidParam }), body: jsonBody(Reschedule) },
+        responses: {
+          201: json(
+            z.object({ invitation_id: z.string(), slot_id: z.string() }).openapi('Rescheduled'),
+            'Undangan baru dibuat',
+          ),
+          400: errors[400],
+          401: errors[401],
+          403: errors[403],
+          404: errors[404],
+        },
+      }),
+      async (c) => {
+        const b = c.req.valid('json');
+        const res = await deps.services.attendance.invitations.reschedule(c.get('session').viewer, {
+          invitationId: c.req.valid('param').id,
+          ...(b.slot_id ? { slotId: b.slot_id } : {}),
+          ...(b.starts_at ? { at: b.starts_at } : {}),
+          ...(b.position ? { position: b.position } : {}),
+        });
+        return c.json({ invitation_id: res.invitationId, slot_id: res.slotId }, 201);
       },
     );

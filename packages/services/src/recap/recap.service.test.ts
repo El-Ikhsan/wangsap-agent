@@ -41,7 +41,7 @@ describe('RecapService', () => {
     assert.equal(
       csv,
       'nama,nomor,posisi,jadwal_wib,status_rsvp,kehadiran,perlu_cek\r\n' +
-        "Rina,'+62857****0001,A,2026-11-01 09:00,confirmed,,tidak\r\n",
+        "Rina,'+6285700000001,A,2026-11-01 09:00,confirmed,,tidak\r\n",
     );
   });
 });

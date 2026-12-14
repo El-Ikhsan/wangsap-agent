@@ -57,7 +57,7 @@ function QrBox(props: { link: BotLink }) {
   return (
     <img
       src={src}
-      alt={`Kode QR untuk menautkan nomor ${props.link.phone_masked}`}
+      alt={`Kode QR untuk menautkan nomor ${props.link.phone}`}
       className="aspect-square w-full max-w-64 rounded-md border bg-white p-2"
     />
   );
@@ -98,8 +98,8 @@ export function LinkPanel(props: { botId: string; open: boolean; onConnected?: (
       >
         <CheckCircle2 className="size-5 shrink-0" aria-hidden />
         <p>
-          Nomor <strong className="font-mono">{link.data.phone_masked}</strong> sudah terhubung. Bot
-          siap mengirim & menerima pesan.
+          Nomor <strong className="font-mono">{link.data.phone}</strong> sudah terhubung. Bot siap
+          mengirim & menerima pesan.
         </p>
       </div>
     );
@@ -110,7 +110,7 @@ export function LinkPanel(props: { botId: string; open: boolean; onConnected?: (
       <div className="space-y-3">
         <p className="flex items-center gap-2 text-sm">
           <Smartphone className="size-4 shrink-0" aria-hidden />
-          Nomor: <strong className="font-mono">{link.data.phone_masked}</strong>
+          Nomor: <strong className="font-mono">{link.data.phone}</strong>
         </p>
         <Steps />
         <p className="text-xs text-muted-foreground">

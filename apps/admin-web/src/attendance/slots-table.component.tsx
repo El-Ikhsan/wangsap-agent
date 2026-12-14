@@ -1,5 +1,5 @@
 import { RSVP_STATUSES } from '@recap/core';
-import { Send } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { columnHelper, DataTable } from '@/components/data-table.component';
@@ -12,8 +12,11 @@ import type { Slot } from './slots.query';
 const ALL = '__all__';
 
 const pending = (c: Slot['invitation_counts']) => c.invited + c.no_response;
+/** Jumlah kandidat diundang — undangan lama yang sudah dijadwalkan ulang tidak dihitung. */
 export const totalOf = (c: Slot['invitation_counts']) =>
-  RSVP_STATUSES.reduce((n, s) => n + c[s], 0);
+  RSVP_STATUSES.reduce((n, s) => (s === 'rescheduled' ? n : n + c[s]), 0);
+/** Slot lama yang semua kandidatnya sudah dipindah jadwal — hanya riwayat, tidak perlu tampil. */
+export const isMovedOnly = (c: Slot['invitation_counts']) => totalOf(c) === 0 && c.rescheduled > 0;
 
 /** Angka per kolom; 0 ditampilkan pudar supaya yang penting menonjol. */
 const Count = (props: { n: number; className?: string }) => (
@@ -68,9 +71,9 @@ const slotColumns = sc.columns([
     id: 'actions',
     header: () => <span className="sr-only">Aksi</span>,
     cell: (x) => (
-      <Button asChild size="sm" variant="outline">
-        <Link to={`/slots/${x.row.original.id}`}>
-          <Send /> Undang
+      <Button asChild size="sm" variant="ghost">
+        <Link to={`/slots/${x.row.original.id}`} aria-label="Detail slot">
+          Detail <ChevronRight />
         </Link>
       </Button>
     ),
@@ -94,9 +97,15 @@ export function SlotsTable(props: { slots: Slot[] }) {
   const [when, setWhen] = useState<string>(ALL);
   const [invites, setInvites] = useState<string>(ALL);
 
+  const visible = useMemo(
+    () => props.slots.filter((s) => !isMovedOnly(s.invitation_counts)),
+    [props.slots],
+  );
+  const hidden = props.slots.length - visible.length;
+
   const rows = useMemo(() => {
     const now = Date.now();
-    return props.slots.filter((s) => {
+    return visible.filter((s) => {
       const at = new Date(s.starts_at).getTime();
       if (when === 'upcoming' && at < now) return false;
       if (when === 'past' && at >= now) return false;
@@ -106,7 +115,7 @@ export function SlotsTable(props: { slots: Slot[] }) {
       if (invites === 'empty' && totalOf(c) > 0) return false;
       return true;
     });
-  }, [props.slots, when, invites]);
+  }, [visible, when, invites]);
 
   return (
     <>
@@ -127,6 +136,11 @@ export function SlotsTable(props: { slots: Slot[] }) {
         getRowId={(s) => s.id}
         empty="Tidak ada slot yang cocok dengan filter."
       />
+      {hidden > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {hidden} slot lama disembunyikan — semua kandidatnya sudah dijadwalkan ulang.
+        </p>
+      )}
     </>
   );
 }

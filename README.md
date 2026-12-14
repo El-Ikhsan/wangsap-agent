@@ -170,7 +170,7 @@ atur dari menu Pengguna, atau dengan CLI darurat `bun run admin user:set-passwor
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------- |
 | Ringkasan                                                                                                   | `/`                              | `recap:own` / `recap:all`           |
 | Lowongan: daftar → halaman lowongan (buat slot, tab Jadwal/Kandidat/Info, rekap; Export CSV: `export:all`)  | `/positions`, `/positions/:code` | `recap:*` / `invite:*`              |
-| Antrean Review                                                                                              | `/review`                        | `review:own` / `review:all`         |
+| Percakapan: kotak masuk + review (status RSVP, Ubah jadwal, Selesai)                                        | `/conversations`                 | `review:own` / `review:all`         |
 | Slot & undang kandidat (dibuka dari halaman lowongan)                                                       | `/slots/:id`                     | `invite:own` / `invite:all`         |
 | Kehadiran hari-H                                                                                            | `/slots/:id/attendance`          | `attendance:own` / `attendance:all` |
 | Nomor WhatsApp (tambah bot, tautkan ulang, pindah nomor: `channel:manage`; scan QR: admin atau pemilik bot) | `/channels`                      | `health:own` / `health:all`         |

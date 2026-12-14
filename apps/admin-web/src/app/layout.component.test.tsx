@@ -18,7 +18,6 @@ describe('menu sesuai izin', () => {
       'Ringkasan',
       'Lowongan',
       'Percakapan',
-      'Antrean Review',
       'Nomor WhatsApp',
       'Asisten',
       'Pengguna',
@@ -33,7 +32,6 @@ describe('menu sesuai izin', () => {
       'Ringkasan',
       'Lowongan',
       'Percakapan',
-      'Antrean Review',
       'Nomor WhatsApp',
       'Asisten',
     ]);
@@ -41,7 +39,7 @@ describe('menu sesuai izin', () => {
 
   it('supervisor hanya rekap & nomor WA; route terlarang → 403', async () => {
     mockApi({ 'GET /api/auth/me': meFor('supervisor') });
-    renderApp('/review');
+    renderApp('/conversations');
     expect(await menuLabels()).toEqual(['Ringkasan', 'Lowongan', 'Nomor WhatsApp']);
     expect(screen.getByRole('heading', { name: /403/ })).toBeInTheDocument();
   });

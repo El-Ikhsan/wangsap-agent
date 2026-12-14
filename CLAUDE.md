@@ -99,7 +99,9 @@ Tidak boleh ada dua file bernama sama dalam satu paket. Nama kelas tanpa prefiks
 
 - Identifier bahasa Inggris; komentar, log operator, dan teks ke kandidat bahasa Indonesia.
 - Nomor telepon selalu lewat `normalizePhone()` (E.164) dan ditampilkan dengan `maskPhone()` — kecuali halaman
-  Percakapan (kotak masuk), yang menampilkan nomor lengkap atas keputusan pemilik produk (2026-12-07).
+  Percakapan (kotak masuk, 2026-12-07), daftar kandidat di Lowongan/Kehadiran/Rekap (termasuk ekspor CSV), dan
+  nomor bot di halaman Bot (2026-12-14), yang menampilkan nomor lengkap atas keputusan pemilik produk. Output
+  MCP tetap tersamar.
 - Jangan log isi pesan/nomor lengkap. **Nomor** kandidat tidak pernah dikirim ke LLM; nama & isi chat boleh
   untuk asisten (ADR-18).
 - Validasi input dengan zod. Tidak ada `any` (Biome `noExplicitAny: error`).

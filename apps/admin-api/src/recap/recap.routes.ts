@@ -32,7 +32,7 @@ const RecapCount = z.object({
 
 const RecapDetail = z.object({
   contact_name: z.string().nullable(),
-  phone_masked: z.string(),
+  phone: z.string(),
   position_code: z.string(),
   starts_at: z.string().openapi({ format: 'date-time' }),
   rsvp_status: z.string(),
@@ -105,7 +105,7 @@ export const recapRoutes = (deps: AppDeps) =>
           {
             items: rows.map((r) => ({
               contact_name: r.contactName,
-              phone_masked: r.phoneMasked,
+              phone: r.phone,
               position_code: r.positionCode,
               starts_at: iso(r.startsAt),
               rsvp_status: r.rsvpStatus,

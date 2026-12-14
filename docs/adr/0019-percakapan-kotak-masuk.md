@@ -31,3 +31,9 @@ Alternatif yang dipertimbangkan: tombol `wa.me` ke chat kandidat.
 - Kotak masuk dihitung dari `messages` dengan subquery (cukup untuk ≤10 bot); bila skala naik,
   tambahkan kolom ringkasan di `conversations`.
 - UI memperbarui daftar tiap 10 detik dan isi chat tiap 5 detik (polling, tanpa infrastruktur baru).
+
+## Pembaruan 2026-12-14
+
+Halaman **Antrean Review** dihapus dari menu: semua keputusannya (status RSVP, jadwal ulang,
+"Selesai") sudah ada di Percakapan dengan konteks chat lengkap. Route `/review` dialihkan ke
+`/conversations`. API `/api/review` & tool MCP `list_needs_review` tetap ada.

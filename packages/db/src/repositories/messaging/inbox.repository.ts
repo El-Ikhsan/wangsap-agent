@@ -195,7 +195,8 @@ export class InboxRepository implements InboxStore {
           join interview_slots s on s.id = i.slot_id
           left join positions p on p.code = s.position_code
          where cv.id = ${conversationId}::uuid
-         order by s.starts_at desc
+         -- Undangan yang sudah dijadwalkan ulang tampil paling akhir (yang aktif di atas).
+         order by i.rsvp_status = 'rescheduled', s.starts_at desc
          limit 10`),
     );
     const invitations: ConversationInvitation[] = invs.map((i) => ({

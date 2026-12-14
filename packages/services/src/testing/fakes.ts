@@ -8,6 +8,7 @@ import {
   type Position,
   type RecapDetailRow,
   type RecapRow,
+  type RsvpStatus,
   type SessionRecord,
   type SettingRow,
   type SlotInvitationRow,
@@ -40,6 +41,7 @@ const { recruiterA, admin } = VIEWERS;
 
 const PAST = new Date('2026-11-01T02:00:00Z');
 const NOW = new Date('2026-11-30T02:00:00Z');
+const FUTURE = new Date('2026-12-05T02:00:00Z');
 
 /** Repository palsu: bot-A milik rA, bot-B milik rB; inv-A di bot-A. Mencatat semua tulis. */
 export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
@@ -56,9 +58,20 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
     ['bot-B', 'rB'],
   ]);
   const invBot = new Map([['inv-A', 'bot-A']]);
+  /** Status RSVP undangan palsu (bawaan 'invited') — tes jadwal ulang mengubahnya. */
+  const rsvpOf = new Map<string, RsvpStatus>();
+  /** Pesan undangan yang dirender saat jadwal ulang. */
+  const messages: string[] = [];
+  /** Undangan lama nomor yang diundang lewat bot-A (tes "diundang lagi"). */
+  const openInvites: {
+    id: string;
+    slotId: string;
+    rsvpStatus: RsvpStatus;
+    attendanceStatus: 'attended' | 'no_show' | null;
+  }[] = [];
   const detail: RecapDetailRow = {
     contactName: 'Rina',
-    phoneMasked: '+62857****0001',
+    phone: '+6285700000001',
     positionCode: 'A',
     startsAt: PAST,
     rsvpStatus: 'confirmed',
@@ -152,7 +165,7 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
                   name: 'Bot B',
                   ownerId: 'rB',
                   ownerName: 'B',
-                  phoneMasked: null,
+                  phone: null,
                   status: 'active',
                   lastConnectedAt: null,
                   lastError: null,
@@ -174,7 +187,14 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
           return bot ? (botOwner.get(bot) ?? null) : null;
         },
         getById: async (id) =>
-          invBot.has(id) ? { rsvpStatus: 'invited', attendanceStatus: null, startsAt: PAST } : null,
+          invBot.has(id)
+            ? {
+                slotId: 'slot-1',
+                rsvpStatus: rsvpOf.get(id) ?? 'invited',
+                attendanceStatus: null,
+                startsAt: PAST,
+              }
+            : null,
         recordAttendance: async (o) => {
           writes.push(`attendance:${o.invitationId}:${o.status}:${o.recruiterId}`);
         },
@@ -187,7 +207,24 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         },
         invite: async (o) => {
           writes.push(`invite:${o.botId}`);
+          for (const c of o.supersede ?? [])
+            writes.push(`supersede:${c.invitationId}:${c.from}->${c.to}`);
           return { invitationId: 'inv-new' };
+        },
+        listByPhone: async (botId) => (botId === 'bot-A' ? [...openInvites] : []),
+        reschedule: async (o) => {
+          const message = o.renderMessage({
+            positionTitle: 'Admin',
+            startsAt: FUTURE,
+            location: null,
+            invitationText: 'Halo {{nama}}, interview {{posisi}} {{hari_tanggal}} {{jam}}',
+            contactName: 'Budi',
+          });
+          writes.push(
+            `reschedule:${o.change.invitationId}:${o.change.from}->${o.change.to}:${o.newSlotId}`,
+          );
+          messages.push(message);
+          return o.newSlotId === 'slot-taken' ? null : { invitationId: 'inv-new' };
         },
         invitedPhones: async () => [],
         listBySlot: async (_slotId, ownerId) => {
@@ -206,7 +243,11 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
         getSlot: async (id) =>
           id === 'slot-1'
             ? { id, positionCode: 'A', startsAt: PAST, location: null, invitationText: null }
-            : null,
+            : id === 'slot-2' || id === 'slot-taken'
+              ? { id, positionCode: 'A', startsAt: FUTURE, location: null, invitationText: null }
+              : id === 'slot-B'
+                ? { id, positionCode: 'B', startsAt: FUTURE, location: null, invitationText: null }
+                : null,
         latestInvitationText: async () => null,
         listPositions: async () => [fakePosition('A', 'Admin')],
         upsertPosition: async (p) => {
@@ -295,6 +336,9 @@ export function recordingDeps(source: ServiceSource = 'admin', now = NOW) {
     writes,
     audits,
     scopes,
+    rsvpOf,
+    messages,
+    openInvites,
     services: createServices(deps, { clock: { now: () => now }, source }),
   };
 }
@@ -354,7 +398,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       botId: IDS.botA,
       botName: 'Bot A',
       contactName: 'Rina',
-      phoneMasked: '+62857****0001',
+      phone: '+6285700000001',
       rsvpStatus: 'confirmed',
       attendanceStatus: null,
       needsReview: false,
@@ -364,7 +408,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
       botId: IDS.botB,
       botName: 'Bot B',
       contactName: 'Budi',
-      phoneMasked: '+62812****0002',
+      phone: '+6281200000002',
       rsvpStatus: 'invited',
       attendanceStatus: null,
       needsReview: false,
@@ -375,7 +419,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
     name: n === 0 ? 'Bot A' : 'Bot B',
     ownerId: n === 0 ? IDS.recA : IDS.recB,
     ownerName: n === 0 ? 'Rec A' : 'Rec B',
-    phoneMasked: `+62811****000${n}`,
+    phone: `+6281100000${n}`,
     status: 'active',
     lastConnectedAt: null,
     lastError: null,
@@ -573,6 +617,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         getById: async (id) =>
           id === IDS.invA
             ? {
+                slotId: IDS.slot,
                 rsvpStatus: 'invited',
                 attendanceStatus: null,
                 startsAt: new Date('2026-11-30T02:00:00Z'),
@@ -590,6 +635,8 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
         findActive: async () => null,
         markNeedsReview: async () => {},
         invite: async () => ({ invitationId: 'inv-new' }),
+        listByPhone: async () => [],
+        reschedule: async () => ({ invitationId: 'inv-new' }),
         invitedPhones: async () => [],
         listBySlot: async (slotId, ownerId) =>
           slotId === IDS.slot
@@ -735,7 +782,7 @@ export function inMemoryDeps(o: { users: FakeUser[]; ids: InMemoryIds; clock?: C
           return [
             {
               contactName: 'Rina',
-              phoneMasked: '+62857****0001',
+              phone: '+6285700000001',
               positionCode: 'A',
               startsAt: new Date('2026-12-02T02:00:00Z'),
               rsvpStatus: 'confirmed',

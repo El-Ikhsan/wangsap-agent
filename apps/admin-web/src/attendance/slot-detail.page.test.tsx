@@ -26,7 +26,7 @@ const handlers = () => ({
           id: BOT,
           name: 'Bot A',
           owner_name: 'R',
-          phone_masked: '+62811****0001',
+          phone: '+62811000000001',
           status: 'active',
           last_connected_at: null,
           last_error: null,

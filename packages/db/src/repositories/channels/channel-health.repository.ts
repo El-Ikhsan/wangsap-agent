@@ -1,10 +1,4 @@
-import {
-  type BotHealthRow,
-  type BotOverviewRow,
-  type ChannelHealthStore,
-  maskPhone,
-  type WaStatus,
-} from '@recap/core';
+import type { BotHealthRow, BotOverviewRow, ChannelHealthStore, WaStatus } from '@recap/core';
 import { sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../../client';
 
@@ -72,7 +66,7 @@ export class ChannelHealthRepository implements ChannelHealthStore {
       name: r.name,
       ownerId: r.owner_id,
       ownerName: r.owner_name,
-      phoneMasked: r.phone_e164 ? maskPhone(r.phone_e164) : null,
+      phone: r.phone_e164,
       status: r.status,
       lastConnectedAt: r.last_connected_at ? new Date(r.last_connected_at) : null,
       lastError: r.last_error,

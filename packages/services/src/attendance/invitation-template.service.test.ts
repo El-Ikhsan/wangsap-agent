@@ -28,6 +28,7 @@ function setup(o: { slotText?: string | null; latest?: string | null; invited?: 
       return { invitationId: `inv-${sent.length}` };
     },
     invitedPhones: async () => o.invited ?? [],
+    listByPhone: async () => [],
   } as unknown as InvitationStore;
   const slots = {
     createSlot: async (s: unknown) => {
@@ -112,11 +113,11 @@ describe('InvitationService: undang banyak nomor', () => {
       ],
     });
     assert.deepEqual(res, [
-      { phone: '+6281200000001', status: 'invited' },
+      { phone: '+6281200000001', status: 'invited', replaced: 0 },
       { phone: '+6281200000001', status: 'already_invited' },
       { phone: '+6281200000002', status: 'already_invited' },
       { phone: '123', status: 'invalid' },
-      { phone: '+6281200000003', status: 'invited' },
+      { phone: '+6281200000003', status: 'invited', replaced: 0 },
     ]);
     assert.deepEqual(
       sent.map((s) => s.phone),

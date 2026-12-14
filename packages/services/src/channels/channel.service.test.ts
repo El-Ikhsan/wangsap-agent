@@ -59,12 +59,12 @@ describe('ChannelService: buat bot & tautkan WhatsApp', () => {
     assert.deepEqual(audits, ['ui:bot:create']);
   });
 
-  it('QR hanya untuk admin & pemilik bot (supervisor/recruiter lain ditolak), nomor tersamar', async () => {
+  it('QR hanya untuk admin & pemilik bot (supervisor/recruiter lain ditolak), nomor lengkap', async () => {
     const { services } = recordingDeps();
     const ch = services.channels.channels;
     const own = await ch.linkState(recruiterA, 'bot-A');
     assert.equal(own?.qr, 'QR-DATA');
-    assert.equal(own?.phoneMasked, '+62812****0001');
+    assert.equal(own?.phone, '+6281234560001');
     assert.equal((await ch.linkState(admin, 'bot-B'))?.qr, 'QR-DATA');
     await assert.rejects(ch.linkState(recruiterA, 'bot-B'), PermissionDeniedError);
     await assert.rejects(ch.linkState(supervisor, 'bot-A'), PermissionDeniedError);

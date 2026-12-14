@@ -6,7 +6,7 @@ import type {
   ReplyTemplate,
   UpcomingSlot,
 } from '@recap/core';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../../client';
 import {
   contacts,
@@ -153,6 +153,7 @@ export class ConversationRepository implements ConversationStore {
         and(
           eq(invitations.botId, conv.botId),
           eq(invitations.contactId, conv.contactId),
+          ne(invitations.rsvpStatus, 'rescheduled'),
           gt(interviewSlots.startsAt, sql`now() - interval '3 days'`),
         ),
       )
@@ -239,7 +240,13 @@ export class ConversationRepository implements ConversationStore {
         ),
       )
       .innerJoin(interviewSlots, eq(interviewSlots.id, invitations.slotId))
-      .where(and(eq(conversations.id, conversationId), gt(interviewSlots.startsAt, new Date())))
+      .where(
+        and(
+          eq(conversations.id, conversationId),
+          ne(invitations.rsvpStatus, 'rescheduled'),
+          gt(interviewSlots.startsAt, new Date()),
+        ),
+      )
       .orderBy(asc(interviewSlots.startsAt))
       .limit(1);
     return row ?? null;

@@ -133,7 +133,7 @@ describe('Daftar lowongan', () => {
               id: '00000000-0000-4000-8000-00000000b0a0',
               name: 'Bot A',
               owner_name: 'Rina',
-              phone_masked: '+62811****0001',
+              phone: '+62811000000001',
               status: 'active',
               last_connected_at: null,
               last_error: null,

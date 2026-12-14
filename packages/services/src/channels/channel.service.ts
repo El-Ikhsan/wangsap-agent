@@ -105,7 +105,7 @@ export function createChannelService(
         ctx.clock.now().getTime() - s.qrUpdatedAt.getTime() < QR_FRESH_MS;
       return {
         status: s.status,
-        phoneMasked: maskPhone(s.phoneE164),
+        phone: s.phoneE164,
         qr: fresh ? s.qr : null,
         qrUpdatedAt: fresh ? s.qrUpdatedAt : null,
         lastConnectedAt: s.lastConnectedAt,
@@ -132,7 +132,7 @@ export function createChannelService(
     /** Scope dari Viewer (health:own/all), bukan dari parameter client. */
     botHealth: async (viewer: Viewer) => deps.health.botHealth(ownerScope(viewer, 'health')),
 
-    /** Daftar bot (nomor tersamar) dalam scope health:own/all — halaman Nomor WA & dropdown bot. */
+    /** Daftar bot (nomor lengkap) dalam scope health:own/all — halaman Nomor WA & dropdown bot. */
     listBots: async (viewer: Viewer) => deps.health.listBots(ownerScope(viewer, 'health')),
   };
 }

@@ -11,7 +11,7 @@ const bots = {
         id: BOT,
         name: 'Bot A',
         owner_name: 'Rina',
-        phone_masked: '+62811****0001',
+        phone: '+62811000000001',
         status: 'banned',
         last_connected_at: '2026-11-29T01:00:00.000Z',
         last_error: 'logged out',
@@ -29,7 +29,7 @@ const pendingBots = {
 };
 const linkPending = {
   status: 'pending_qr',
-  phone_masked: '+62812****0000',
+  phone: '+62812000000000',
   qr: '2@abc,def,ghi',
   qr_updated_at: '2026-12-01T03:00:00.000Z',
   last_connected_at: null,

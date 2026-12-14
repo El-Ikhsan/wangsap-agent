@@ -80,14 +80,14 @@ export interface BotHealthRow {
   outbox_failed: number;
 }
 
-/** Ringkasan satu bot untuk halaman Nomor WhatsApp & dropdown (nomor sudah tersamar). */
+/** Ringkasan satu bot untuk halaman Nomor WhatsApp & dropdown (nomor lengkap). */
 export interface BotOverviewRow {
   id: Uuid;
   name: string;
   ownerId: Uuid;
   ownerName: string;
   /** Nomor aktif/pending terakhir; null bila semua nomor sudah dipensiunkan. */
-  phoneMasked: string | null;
+  phone: string | null;
   status: WaStatus | null;
   lastConnectedAt: Date | null;
   lastError: string | null;

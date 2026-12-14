@@ -39,6 +39,7 @@ const RSVP_LABEL: Record<string, string> = {
   declined: 'sudah menyatakan tidak hadir (tercatat)',
   reschedule_requested: 'meminta jadwal ulang (hari/jam pengganti perlu diketahui recruiter)',
   no_response: 'tidak merespons',
+  rescheduled: 'sudah dijadwalkan ulang (lihat jadwal terbaru)',
 };
 
 const ATTACHMENT_LABEL: Record<string, string> = {

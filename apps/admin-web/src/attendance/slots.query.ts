@@ -131,3 +131,28 @@ export function useAttendanceMutation(slotId: string) {
     },
   });
 }
+
+/** Isian jadwal ulang: slot yang ada, atau jadwal baru (+ lowongan lain bila dipindah). */
+export type RescheduleInput = { invitationId: string } & (
+  | { slot_id: string }
+  | { starts_at: string; position?: string }
+);
+
+/** Jadwal ulang: undang ke slot lain (slot_id) atau jadwal baru (starts_at); undangan baru dikirim. */
+export function useRescheduleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invitationId, ...json }: RescheduleInput) =>
+      unwrap(
+        api.api.invitations[':id'].reschedule.$post({
+          param: { id: invitationId },
+          // Semua isian diteruskan apa adanya (termasuk `position` untuk pindah lowongan).
+          json,
+        }),
+      ),
+    onSuccess: () => {
+      for (const key of ['slots', 'recap', 'review', 'conversations'])
+        void qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}

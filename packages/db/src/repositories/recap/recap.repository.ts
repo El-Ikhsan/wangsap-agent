@@ -1,10 +1,4 @@
-import {
-  maskPhone,
-  type RecapDetailRow,
-  type RecapFilter,
-  type RecapRow,
-  type RecapStore,
-} from '@recap/core';
+import type { RecapDetailRow, RecapFilter, RecapRow, RecapStore } from '@recap/core';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../client';
 import { vRecap } from '../../schema';
@@ -51,7 +45,7 @@ export class RecapRepository implements RecapStore {
       .orderBy(asc(vRecap.startsAt), asc(vRecap.contactName));
     return rows.map((r) => ({
       contactName: r.contactName,
-      phoneMasked: r.phoneE164 ? maskPhone(r.phoneE164) : '(LID)',
+      phone: r.phoneE164 ?? '(LID)',
       positionCode: r.positionCode,
       startsAt: r.startsAt,
       rsvpStatus: r.rsvpStatus,

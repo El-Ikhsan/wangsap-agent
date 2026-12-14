@@ -52,6 +52,19 @@ export class OutboxSender {
       this.log.info({ outboxId: item.id }, 'balasan asisten dibatalkan — recruiter sudah membalas');
       return;
     }
+    // Kandidat mengirim pesan baru sebelum balasan asisten terkirim (mis. meralat "tidak bisa"
+    // → "bisa lagi") → balasan lama basi; job asisten untuk pesan terbaru yang memutuskan.
+    if (
+      item.kind === 'agent' &&
+      (await this.outbox.inboundSince(item.conversation_id, new Date(item.created_at)))
+    ) {
+      await this.outbox.markCancelled(item.id);
+      this.log.info(
+        { outboxId: item.id },
+        'balasan asisten dibatalkan — kandidat mengirim pesan baru',
+      );
+      return;
+    }
     // Balasan asisten/recruiter & item 'read': buka chat dulu (centang biru) seperti orang.
     if (item.kind === 'read' || item.kind === 'agent' || item.kind === 'manual') {
       const justRead = await this.readChat(item);

@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { maskPhone } from '@recap/core';
 import { z } from 'zod';
 import { json, type ToolContext } from '../shared/tool-context';
 
@@ -29,7 +30,13 @@ export function registerRecapTools(server: McpServer, { services, viewer, audit 
         ...(a.bot_id ? { botId: a.bot_id } : {}),
       };
       const counts = await services.recap.recap.counts(viewer, filter);
-      const detail = a.detail ? await services.recap.recap.details(viewer, filter) : undefined;
+      // Nomor lengkap hanya untuk UI; ke LLM/MCP selalu tersamar.
+      const detail = a.detail
+        ? (await services.recap.recap.details(viewer, filter)).map(({ phone, ...r }) => ({
+            ...r,
+            phoneMasked: phone.startsWith('+') ? maskPhone(phone) : phone,
+          }))
+        : undefined;
       return json({ schema: 'recap.v1', filter, counts, detail });
     },
   );

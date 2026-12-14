@@ -94,10 +94,17 @@ recruiter-recap/
 │   │   │   │   ├── attendance.page.test.tsx
 │   │   │   │   ├── attendance.page.tsx
 │   │   │   │   ├── create-slot-dialog.component.tsx
+│   │   │   │   ├── invite-dialog.component.tsx
 │   │   │   │   ├── invite-form.component.tsx
+│   │   │   │   ├── position-detail.page.test.tsx
+│   │   │   │   ├── position-detail.page.tsx
+│   │   │   │   ├── position-dialog.component.tsx
+│   │   │   │   ├── position.schema.ts
+│   │   │   │   ├── positions.page.test.tsx
 │   │   │   │   ├── positions.page.tsx
 │   │   │   │   ├── positions.query.ts
 │   │   │   │   ├── reason-dialog.component.tsx
+│   │   │   │   ├── recipients-input.component.tsx
 │   │   │   │   ├── review-card.component.tsx
 │   │   │   │   ├── review.page.test.tsx
 │   │   │   │   ├── review.page.tsx
@@ -107,7 +114,7 @@ recruiter-recap/
 │   │   │   │   ├── slot-detail.page.tsx
 │   │   │   │   ├── slot.schema.test.ts
 │   │   │   │   ├── slot.schema.ts
-│   │   │   │   ├── slots.page.tsx
+│   │   │   │   ├── slots-table.component.tsx
 │   │   │   │   └── slots.query.ts
 │   │   │   ├── channels/
 │   │   │   │   ├── bot.schema.ts
@@ -139,20 +146,26 @@ recruiter-recap/
 │   │   │   │   │   ├── switch.tsx
 │   │   │   │   │   ├── table.tsx
 │   │   │   │   │   └── textarea.tsx
+│   │   │   │   ├── breadcrumbs.component.tsx
 │   │   │   │   ├── confirm-dialog.component.tsx
 │   │   │   │   ├── data-table.component.tsx
 │   │   │   │   ├── date-picker.component.tsx
 │   │   │   │   ├── date-range-picker.component.tsx
 │   │   │   │   ├── empty-state.component.tsx
 │   │   │   │   ├── error-state.component.tsx
+│   │   │   │   ├── filter-select.component.tsx
 │   │   │   │   ├── form-field.component.tsx
 │   │   │   │   ├── loading-state.component.tsx
 │   │   │   │   ├── page-header.component.tsx
-│   │   │   │   └── status-badge.component.tsx
+│   │   │   │   ├── page-tabs.component.tsx
+│   │   │   │   ├── status-badge.component.tsx
+│   │   │   │   ├── time-picker.component.test.tsx
+│   │   │   │   └── time-picker.component.tsx
 │   │   │   ├── lib/
 │   │   │   │   ├── api.ts
 │   │   │   │   ├── format.ts
 │   │   │   │   ├── notify.ts
+│   │   │   │   ├── period.ts
 │   │   │   │   ├── query-client.ts
 │   │   │   │   └── utils.ts
 │   │   │   ├── messaging/
@@ -170,10 +183,7 @@ recruiter-recap/
 │   │   │   ├── recap/
 │   │   │   │   ├── overview.page.test.tsx
 │   │   │   │   ├── overview.page.tsx
-│   │   │   │   ├── recap-filters.component.tsx
 │   │   │   │   ├── recap-tables.component.tsx
-│   │   │   │   ├── recap.page.test.tsx
-│   │   │   │   ├── recap.page.tsx
 │   │   │   │   └── recap.query.ts
 │   │   │   ├── settings/
 │   │   │   │   ├── setting-item.component.tsx
@@ -213,6 +223,8 @@ recruiter-recap/
 │   │   │   │   ├── baileys.adapter.ts
 │   │   │   │   ├── gateway-lock.handler.test.ts
 │   │   │   │   ├── gateway-lock.handler.ts
+│   │   │   │   ├── link-preview.adapter.test.ts
+│   │   │   │   ├── link-preview.adapter.ts
 │   │   │   │   └── wa-auth-state.adapter.ts
 │   │   │   ├── http/
 │   │   │   │   └── health.ts
@@ -233,6 +245,7 @@ recruiter-recap/
 │       │   │   ├── classifier.factory.ts
 │       │   │   └── classify-message.handler.ts
 │       │   ├── messaging/
+│       │   │   ├── agent-reply-request.handler.ts
 │       │   │   └── agent-reply.handler.ts
 │       │   └── index.ts
 │       ├── package.json
@@ -302,6 +315,8 @@ recruiter-recap/
 │   │   │   │   ├── attendance.types.ts
 │   │   │   │   ├── index.ts
 │   │   │   │   ├── intent.rules.ts
+│   │   │   │   ├── position.rules.test.ts
+│   │   │   │   ├── position.rules.ts
 │   │   │   │   ├── rsvp.rules.test.ts
 │   │   │   │   └── rsvp.rules.ts
 │   │   │   ├── channels/
@@ -325,6 +340,8 @@ recruiter-recap/
 │   │   │   │   ├── agent-reply.rules.ts
 │   │   │   │   ├── candidate-message.templates.test.ts
 │   │   │   │   ├── candidate-message.templates.ts
+│   │   │   │   ├── faq-topic.rules.test.ts
+│   │   │   │   ├── faq-topic.rules.ts
 │   │   │   │   ├── inbox.rules.test.ts
 │   │   │   │   ├── inbox.rules.ts
 │   │   │   │   ├── index.ts
@@ -361,7 +378,14 @@ recruiter-recap/
 │   │   │   │   ├── 0004_snapshot.json
 │   │   │   │   ├── 0005_snapshot.json
 │   │   │   │   ├── 0006_snapshot.json
-│   │   │   │   └── 0007_snapshot.json
+│   │   │   │   ├── 0007_snapshot.json
+│   │   │   │   ├── 0008_snapshot.json
+│   │   │   │   ├── 0009_snapshot.json
+│   │   │   │   ├── 0010_snapshot.json
+│   │   │   │   ├── 0011_snapshot.json
+│   │   │   │   ├── 0012_snapshot.json
+│   │   │   │   ├── 0013_snapshot.json
+│   │   │   │   └── 0014_snapshot.json
 │   │   │   ├── 0000_init.sql
 │   │   │   ├── 0001_add_supervisor_role.sql
 │   │   │   ├── 0002_add_auth.sql
@@ -370,6 +394,13 @@ recruiter-recap/
 │   │   │   ├── 0005_agent_escalation.sql
 │   │   │   ├── 0006_outbox_read.sql
 │   │   │   ├── 0007_contact_push_name.sql
+│   │   │   ├── 0008_position_details.sql
+│   │   │   ├── 0009_review_labels.sql
+│   │   │   ├── 0010_contact_wa_identity.sql
+│   │   │   ├── 0011_agent_pause.sql
+│   │   │   ├── 0012_agent_reply_request.sql
+│   │   │   ├── 0013_slot-maps-url.sql
+│   │   │   ├── 0014_slot-invitation-text.sql
 │   │   │   └── README.md
 │   │   ├── src/
 │   │   │   ├── bin/
@@ -390,6 +421,8 @@ recruiter-recap/
 │   │   │   │   │   ├── gateway-lock.repository.ts
 │   │   │   │   │   └── wa-auth.repository.ts
 │   │   │   │   ├── messaging/
+│   │   │   │   │   ├── _agent-paused.ts
+│   │   │   │   │   ├── _escalation-answered.ts
 │   │   │   │   │   ├── conversation.repository.ts
 │   │   │   │   │   ├── faq.repository.ts
 │   │   │   │   │   ├── inbox.repository.ts
@@ -427,6 +460,7 @@ recruiter-recap/
 │       │   ├── attendance/
 │       │   │   ├── inbound.service.test.ts
 │       │   │   ├── inbound.service.ts
+│       │   │   ├── invitation-template.service.test.ts
 │       │   │   ├── invitation.service.test.ts
 │       │   │   ├── invitation.service.ts
 │       │   │   ├── review.service.test.ts
@@ -473,7 +507,6 @@ recruiter-recap/
 ├── bun.lock
 ├── bunfig.toml
 ├── CLAUDE.md
-├── compose.yml
 ├── package.json
 ├── README.md
 └── tsconfig.base.json

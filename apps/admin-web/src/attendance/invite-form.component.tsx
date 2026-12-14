@@ -62,8 +62,10 @@ export function InviteForm(props: { slotId: string } | { slots: readonly Slot[] 
           const sent = count('invited');
           const dup = count('already_invited');
           const bad = count('invalid') + count('failed');
+          const replaced = items.reduce((n, i) => n + (i.replaced ?? 0), 0);
           const parts = [
             sent ? `${sent} undangan masuk antrean pengiriman` : '',
+            replaced ? `${replaced} undangan lama diganti (konfirmasi direset)` : '',
             dup ? `${dup} sudah pernah diundang ke slot ini` : '',
             bad ? `${bad} gagal` : '',
           ].filter(Boolean);
@@ -125,7 +127,7 @@ export function InviteForm(props: { slotId: string } | { slots: readonly Slot[] 
                 <SelectContent>
                   {usableBots?.map((b) => (
                     <SelectItem key={b.id} value={b.id}>
-                      {b.name} {b.phone_masked ? `(${b.phone_masked})` : ''}
+                      {b.name} {b.phone ? `(${b.phone})` : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -16,9 +16,9 @@ describe('login', () => {
       'POST /api/auth/login': meFor('recruiter'),
       'GET /api/auth/me': meFor('recruiter'),
     });
-    const { router } = renderApp('/login?next=%2Freview');
+    const { router } = renderApp('/login?next=%2Fconversations');
     await fill();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/conversations'));
     expect(calls[0]?.body).toEqual({ email: 'a@x.test', password: 'rahasia-panjang' });
   });
 

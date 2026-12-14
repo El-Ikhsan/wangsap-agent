@@ -7,7 +7,7 @@ import type { RecapDetail } from './recap.query';
 const d = columnHelper<RecapDetail>();
 const detailColumns = d.columns([
   d.accessor('contact_name', { header: 'Nama', cell: (c) => c.getValue() ?? '—' }),
-  d.accessor('phone_masked', {
+  d.accessor('phone', {
     header: 'Nomor',
     cell: (c) => <span className="font-mono text-xs">{c.getValue()}</span>,
   }),
