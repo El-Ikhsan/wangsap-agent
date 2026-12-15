@@ -48,12 +48,18 @@ async function pickTime(label: string, hh: string, mm: string) {
 
 describe('Asisten', () => {
   it('recruiter langsung mengatur botnya: profil default global, simpan jam kerja & nyalakan', async () => {
+    let enabled = false;
     const { calls } = mockApi({
       'GET /api/auth/me': meFor('recruiter'),
       'GET /api/channels': bots,
-      'GET /api/assistant/profile': { body: { profile, source: 'global', bot_overrides: 0 } },
+      'GET /api/assistant/profile': () => ({
+        body: { profile: { ...profile, enabled }, source: 'global', bot_overrides: 0 },
+      }),
       'PUT /api/assistant/profile': (c) => ({ body: c.body }),
-      'PUT /api/assistant/enabled': { body: { enabled: true, bots_updated: 0 } },
+      'PUT /api/assistant/enabled': () => {
+        enabled = true;
+        return { body: { enabled: true, bots_updated: 0 } };
+      },
       'GET /api/assistant/faq': { body: { items: [] } },
     });
     renderApp('/assistant');
@@ -65,8 +71,11 @@ describe('Asisten', () => {
       screen.getByText(/Di luar jam kerja, (besok|hari \w+) saya cek ya Kak\./),
     ).toBeInTheDocument();
 
+    // Mode baca: tidak ada isian sampai tombol Edit diklik.
+    expect(screen.queryByLabelText('Nama pengirim')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await userEvent.click(screen.getByRole('button', { name: 'Sab' }));
-    // Saklar langsung tersimpan tanpa "Simpan profil", tanpa membawa isian yang belum disimpan.
+    // Saklar langsung tersimpan tanpa "Simpan", tanpa membawa isian yang belum disimpan.
     await userEvent.click(screen.getByLabelText('Asisten membalas otomatis'));
     await waitFor(() => {
       const put = calls.find((c) => c.method === 'PUT');
@@ -76,7 +85,7 @@ describe('Asisten', () => {
     });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(); // bot sendiri: tanpa konfirmasi
     await pickTime('Jam selesai', '16', '00');
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan profil' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
     await waitFor(() => {
       const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/assistant/profile');
       expect(put?.body).toMatchObject({
@@ -85,6 +94,25 @@ describe('Asisten', () => {
         work_end: '16:00',
       });
     });
+    // Sesudah tersimpan kembali ke mode baca.
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('Batal membuang perubahan profil tanpa menyimpan', async () => {
+    const { calls } = mockApi({
+      'GET /api/auth/me': meFor('recruiter'),
+      'GET /api/channels': bots,
+      'GET /api/assistant/profile': { body: { profile, source: 'bot', bot_overrides: 0 } },
+      'GET /api/assistant/faq': { body: { items: [] } },
+    });
+    renderApp('/assistant');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.type(screen.getByLabelText('Nama pengirim'), ' X');
+    await userEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(screen.getByText('Tim Rekrutmen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Nama pengirim')).toHaveValue('Tim Rekrutmen');
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 
   it('mematikan asisten langsung tersimpan; gagal → saklar kembali', async () => {
@@ -149,9 +177,9 @@ describe('Asisten', () => {
       'GET /api/assistant/faq': { body: { items: [] } },
     });
     renderApp('/assistant');
-    await screen.findByLabelText('Jam selesai');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     await pickTime('Jam selesai', '07', '00');
-    await userEvent.click(screen.getByRole('button', { name: 'Simpan profil' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan' }));
     expect(await screen.findByText('Jam selesai harus setelah jam mulai')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
@@ -169,7 +197,7 @@ describe('Asisten', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText('Judul'), 'Lokasi');
     await userEvent.type(within(dialog).getByLabelText(/Kata kunci/), 'alamat, maps');
-    await userEvent.type(within(dialog).getByLabelText('Jawaban (acuan isi)'), 'Jl. Contoh 1');
+    await userEvent.type(within(dialog).getByLabelText('Jawaban'), 'Jl. Contoh 1');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
@@ -203,7 +231,6 @@ describe('Asisten', () => {
     renderApp('/assistant');
     const gaji = (await screen.findByText('gaji')).closest('li') as HTMLElement;
     expect(within(gaji).getByText('Diatur di form lowongan')).toBeInTheDocument();
-    expect(within(gaji).getByText(/Topik "gaji" diambil dari/)).toBeInTheDocument();
     const dress = screen.getByText('dress code').closest('li') as HTMLElement;
     expect(within(dress).queryByText('Diatur di form lowongan')).not.toBeInTheDocument();
   });

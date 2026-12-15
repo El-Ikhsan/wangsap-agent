@@ -9,11 +9,10 @@ import { FormField } from '@/components/form-field.component';
 import { LoadingState } from '@/components/loading-state.component';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -86,37 +85,24 @@ function FaqDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
         <form onSubmit={onSubmit} noValidate className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{props.faq ? 'Ubah FAQ' : 'Tambah FAQ'}</DialogTitle>
-            <DialogDescription>
-              Asisten memakai jawaban ini apa adanya (boleh dirangkai dengan sapaan). Tulis seperti
-              Anda membalas sendiri.
-            </DialogDescription>
           </DialogHeader>
-          <FormField label="Judul" error={errors.key?.message} hint="mis. Lokasi, Dress code">
-            <Input {...form.register('key')} />
+          <FormField label="Judul" error={errors.key?.message}>
+            <Input placeholder="mis. Lokasi, Dress code" {...form.register('key')} />
           </FormField>
-          <FormField
-            label="Contoh pertanyaan kandidat"
-            error={errors.question?.message}
-            hint="Membantu asisten mengenali maksud, mis. “Alamat kantornya di mana kak?”"
-          >
-            <Input {...form.register('question')} />
+          <FormField label="Contoh pertanyaan kandidat" error={errors.question?.message}>
+            <Input
+              placeholder="mis. Alamat kantornya di mana kak?"
+              {...form.register('question')}
+            />
           </FormField>
-          <FormField
-            label="Kata kunci (pisahkan dengan koma)"
-            error={errors.keywords?.message}
-            hint="Dipakai untuk balasan cepat tanpa LLM, mis. alamat, lokasi, maps"
-          >
-            <Input {...form.register('keywords')} />
+          <FormField label="Kata kunci (pisahkan dengan koma)" error={errors.keywords?.message}>
+            <Input placeholder="mis. alamat, lokasi, maps" {...form.register('keywords')} />
           </FormField>
-          <FormField
-            label="Jawaban (acuan isi)"
-            error={errors.body?.message}
-            hint="Dengan AI aktif, asisten menulis ulang dengan kata-katanya sendiri (fakta tetap sama). Tanpa AI, teks ini dikirim apa adanya."
-          >
+          <FormField label="Jawaban" error={errors.body?.message}>
             <Textarea rows={5} {...form.register('body')} />
           </FormField>
           <DialogFooter>
@@ -134,18 +120,6 @@ function FaqDialog(props: {
 }
 
 /** Daftar FAQ untuk satu cakupan (bot atau global). */
-
-/** Topik lowongan yang membuat FAQ disisihkan (lihat faqPositionTopic di core). */
-const TOPIC_LABEL: Record<string, string> = {
-  position: 'posisi / lowongan',
-  placement: 'penempatan',
-  salary: 'gaji',
-  requirements: 'syarat',
-  workingHours: 'jam & hari kerja',
-  benefits: 'fasilitas',
-  jobDescription: 'tugas',
-};
-
 export function FaqCard(props: { scope: Scope }) {
   const faq = useFaqQuery(props.scope);
   const del = useDeleteFaqMutation(props.scope);
@@ -156,14 +130,7 @@ export function FaqCard(props: { scope: Scope }) {
   return (
     <Card className="gap-4">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div className="grid gap-1.5">
-          <CardTitle>FAQ</CardTitle>
-          <CardDescription>
-            {props.scope
-              ? 'Jawaban khusus bot ini. FAQ global tetap dipakai bila judulnya tidak ditimpa di sini.'
-              : 'Berlaku untuk semua bot, kecuali bot punya FAQ dengan judul yang sama.'}
-          </CardDescription>
-        </div>
+        <CardTitle>FAQ</CardTitle>
         <Button
           size="sm"
           onClick={() => {
@@ -180,10 +147,7 @@ export function FaqCard(props: { scope: Scope }) {
         ) : faq.isError ? (
           <ErrorState error={faq.error} onRetry={() => faq.refetch()} />
         ) : faq.data.length === 0 ? (
-          <EmptyState
-            title="Belum ada FAQ"
-            description="Tambahkan jawaban untuk pertanyaan yang sering muncul: lokasi, dress code, berkas yang dibawa, parkir, dll."
-          />
+          <EmptyState title="Belum ada FAQ" />
         ) : (
           <ul className="divide-y">
             {faq.data.map((f) => (
@@ -200,13 +164,6 @@ export function FaqCard(props: { scope: Scope }) {
                       </Badge>
                     )}
                   </p>
-                  {f.position_topic && (
-                    <p className="text-xs text-amber-900">
-                      Topik "{TOPIC_LABEL[f.position_topic] ?? f.position_topic}" diambil dari tab
-                      Lowongan di Jadwal & Undangan, jadi FAQ ini tidak dipakai asisten. Isi atau
-                      ubah jawabannya di form lowongan.
-                    </p>
-                  )}
                   {f.question && <p className="text-sm text-muted-foreground">“{f.question}”</p>}
                   <p className="whitespace-pre-line text-sm">{f.body}</p>
                   {f.keywords.length > 0 && (
