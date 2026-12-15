@@ -378,11 +378,7 @@ export function UsersPage() {
   const { data: me } = useMeQuery();
   return (
     <>
-      <PageHeader
-        title="Pengguna"
-        description="Akun login Admin UI: recruiter, supervisor, dan admin."
-        actions={<CreateUserDialog />}
-      />
+      <PageHeader title="Pengguna" actions={<CreateUserDialog />} />
       {users.isPending ? (
         <LoadingState rows={4} />
       ) : users.isError ? (

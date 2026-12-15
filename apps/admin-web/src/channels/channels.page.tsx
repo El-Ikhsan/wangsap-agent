@@ -124,11 +124,7 @@ export function ChannelsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Nomor WhatsApp"
-        description="Status koneksi dan aktivitas nomor bot. Diperbarui tiap menit."
-        actions={canManage ? <CreateBotDialog /> : undefined}
-      />
+      <PageHeader title="Nomor WhatsApp" actions={canManage ? <CreateBotDialog /> : undefined} />
       {bots.isPending ? (
         <LoadingState rows={3} />
       ) : bots.isError ? (

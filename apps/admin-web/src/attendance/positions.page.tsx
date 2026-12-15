@@ -235,7 +235,6 @@ export function PositionsPage() {
     <>
       <PageHeader
         title="Lowongan"
-        description="Buka lowongan untuk membuat slot, mengundang kandidat, dan melihat rekapnya."
         actions={
           <>
             {canExport && (

@@ -149,7 +149,7 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Ringkasan" description="Diperbarui otomatis tiap menit." />
+      <PageHeader title="Ringkasan" />
       {counts.isError ? (
         <ErrorState error={counts.error} onRetry={() => counts.refetch()} />
       ) : (
